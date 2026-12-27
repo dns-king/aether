@@ -1,0 +1,29 @@
+[
+  {
+    "id": "historical-1",
+    "category": "historical",
+    "group": "short",
+    "description": "Historical comparison only. No repository access or tools.",
+    "version": 1,
+    "prompt": "Find local evidence about the repository structure and summarize it.",
+    "max_tokens": 1024
+  },
+  {
+    "id": "historical-2",
+    "category": "historical",
+    "group": "short",
+    "description": "Historical comparison only. No repository access or tools.",
+    "version": 1,
+    "prompt": "Design a Python function to compute cosine similarity and verify it with examples.",
+    "max_tokens": 1024
+  },
+  {
+    "id": "historical-3",
+    "category": "historical",
+    "group": "short",
+    "description": "Historical comparison only. No repository access or tools.",
+    "version": 1,
+    "prompt": "Identify likely failure modes in a local multi-agent research workflow.",
+    "max_tokens": 1024
+  }
+]

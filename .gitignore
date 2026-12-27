@@ -1,0 +1,7 @@
+/target/
+/benchmarks/results/
+.env
+*.gguf
+*.db
+*.sqlite*
+*.tmp

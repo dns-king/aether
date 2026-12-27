@@ -1,0 +1,677 @@
+use aether_bench::{BASELINE, Plan, run};
+use aether_core::Config;
+use aether_inference::{Backend, Ollama, Request};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    net::{TcpListener, TcpStream},
+    path::Path,
+    process::Command,
+    sync::{Arc, Mutex},
+    thread,
+    time::Duration,
+};
+
+fn config() -> Config {
+    Config::load(None, |_| None, &[], false).unwrap().0
+}
+fn response(text: &str, n: u64, seconds: u64) -> String {
+    json!({"model":"llama3.2:3b","done":true,"message":{"content":text},"eval_count":n,"eval_duration":seconds*1_000_000_000,"prompt_eval_count":3,"prompt_eval_duration":500_000_000,"total_duration":(seconds+1)*1_000_000_000,"load_duration":100_000_000}).to_string()
+}
+struct Mock {
+    config: Config,
+    requests: Arc<Mutex<Vec<Value>>>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+impl Mock {
+    fn new(chat: impl Fn(usize) -> String + Send + 'static) -> Self {
+        Self::serve(move |path, n| match path {
+            "/api/version" => r#"{"version":"mock"}"#.into(),
+            "/api/tags" => r#"{"models":[{"name":"llama3.2:3b","digest":"fixed"}]}"#.into(),
+            "/api/show" => r#"{"details":{}}"#.into(),
+            "/api/ps" => {
+                r#"{"models":[{"name":"llama3.2:3b","digest":"fixed","size_vram":0}]}"#.into()
+            }
+            "/api/chat" => chat(n),
+            _ => panic!("unexpected endpoint {path}"),
+        })
+    }
+    fn serve(respond: impl Fn(&str, usize) -> String + Send + 'static) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut config = config();
+        config.inference.base_url = format!("http://{}", listener.local_addr().unwrap());
+        let requests = Arc::new(Mutex::new(vec![]));
+        let copy = Arc::clone(&requests);
+        let handle = thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap() == 0 {
+                    break;
+                }
+                let path = line.split_whitespace().nth(1).unwrap().to_owned();
+                let mut size = 0;
+                loop {
+                    line.clear();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        size = n.trim().parse().unwrap();
+                    }
+                }
+                let mut data = vec![0; size];
+                reader.read_exact(&mut data).unwrap();
+                let n = copy.lock().unwrap().len();
+                if path == "/api/chat" {
+                    copy.lock()
+                        .unwrap()
+                        .push(serde_json::from_slice(&data).unwrap());
+                }
+                let body = respond(&path, n);
+                let status = if body == "redirect" {
+                    "302 Found\r\nLocation: /api/tags"
+                } else if body.contains("load failed") {
+                    "500 Failed"
+                } else {
+                    "200 OK"
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        Self {
+            config,
+            requests,
+            handle: Some(handle),
+        }
+    }
+    fn backend(&self) -> Ollama {
+        Ollama::new(&self.config).unwrap()
+    }
+    fn generate(&self) -> anyhow::Result<aether_inference::Response> {
+        let mut b = self.backend();
+        b.backend_metadata()?;
+        b.generate(&Request::new(
+            &self.config.inference,
+            "hello",
+            Some("system"),
+        ))
+    }
+}
+impl Drop for Mock {
+    fn drop(&mut self) {
+        if let Ok(s) = TcpStream::connect(&self.config.inference.base_url[7..]) {
+            drop(s);
+        }
+        self.handle.take().unwrap().join().unwrap();
+    }
+}
+
+#[test]
+fn wire_options_and_missing_metrics() {
+    let mut m =
+        Mock::new(|_| r#"{"model":"llama3.2:3b","message":{"content":"ok"},"done":true}"#.into());
+    assert!(m.generate().unwrap().timings.eval_count.is_none());
+    m.config.inference.num_thread = Some(4);
+    m.config.inference.keep_alive_seconds = Some(60);
+    assert_eq!(m.generate().unwrap().text, "ok");
+    let seen = m.requests.lock().unwrap();
+    assert!(seen[0]["options"].get("num_thread").is_none());
+    assert_eq!(
+        seen[1],
+        json!({"model":"llama3.2:3b","messages":[{"role":"system","content":"system"},{"role":"user","content":"hello"}],"options":{"num_ctx":2048,"num_predict":128,"num_thread":4,"num_gpu":0,"temperature":0.0,"seed":42},"stream":false,"keep_alive":"60s"})
+    );
+}
+#[test]
+fn malformed_and_backend_errors() {
+    for (body, expected) in [
+        ("{", "invalid Ollama JSON"),
+        (r#"{"error":"load failed"}"#, "500"),
+        (r#"{"error":"bad prompt"}"#, "bad prompt"),
+        ("redirect", "302"),
+    ] {
+        let m = Mock::new(move |_| body.into());
+        assert!(m.generate().unwrap_err().to_string().contains(expected));
+        assert_eq!(m.requests.lock().unwrap().len(), 1);
+    }
+}
+#[test]
+fn missing_model() {
+    let mut m = Mock::new(|_| panic!());
+    m.config.inference.model = "missing".into();
+    assert!(
+        m.generate()
+            .unwrap_err()
+            .to_string()
+            .contains("not installed")
+    );
+}
+#[test]
+fn reject_remote_alias() {
+    let m = Mock::serve(|path, _| match path {
+        "/api/version" => r#"{"version":"mock"}"#.into(),
+        "/api/tags" => r#"{"models":[{"name":"llama3.2:3b"}]}"#.into(),
+        "/api/show" => r#"{"remote_host":"remote","details":{}}"#.into(),
+        _ => panic!(),
+    });
+    assert!(m.generate().unwrap_err().to_string().contains("remote"));
+}
+#[test]
+fn connection_failure() {
+    let mut c = config();
+    let socket = TcpListener::bind("127.0.0.1:0").unwrap();
+    c.inference.base_url = format!("http://{}", socket.local_addr().unwrap());
+    drop(socket);
+    assert!(Ollama::new(&c).unwrap().health_check().is_err());
+}
+#[test]
+fn timeout() {
+    let mut m = Mock::new(|_| {
+        thread::sleep(Duration::from_millis(1300));
+        response("late", 1, 1)
+    });
+    m.config.runtime.request_timeout_seconds = 1;
+    assert!(m.generate().unwrap_err().to_string().contains("timeout"));
+}
+fn read(path: &Path, name: &str) -> Value {
+    serde_json::from_slice(&fs::read(path.join(name)).unwrap()).unwrap()
+}
+fn lines(path: &Path, name: &str) -> Vec<Value> {
+    fs::read_to_string(path.join(name))
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn audit_incremental_artifacts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let output = tmp.path().to_owned();
+    let mut m = Mock::new(move |n| {
+        let dir = fs::read_dir(&output)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        assert_eq!(lines(&dir, "requests.jsonl").len(), n);
+        assert_eq!(read(&dir, "manifest.json")["pending"]["sequence"], n);
+        match n {
+            0 => response("warmup", 900, 1),
+            1 => response("227", 10, 1),
+            2 => response("partial", 100, 1).replace("\"done\":true", "\"done\":false"),
+            3 => response("wrong", 12, 3),
+            _ => r#"{"error":"load failed"}"#.into(),
+        }
+    });
+    let c = &mut m.config;
+    c.benchmark.output_directory = tmp.path().into();
+    c.benchmark.measured_runs = 4;
+    let mut tasks: Value = serde_json::from_str(BASELINE).unwrap();
+    tasks.as_array_mut().unwrap().truncate(1);
+    let p = Plan::new(c, &tasks.to_string(), false).unwrap();
+    let mut b = Ollama::new(c).unwrap();
+    let meta = b.backend_metadata().unwrap();
+    assert!(run(c, &mut b, &meta, &p).is_err());
+    let dir = fs::read_dir(tmp.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let rows = lines(&dir, "requests.jsonl");
+    let samples = lines(&dir, "resource-samples.jsonl");
+    let s = read(&dir, "summary.json");
+    let manifest = read(&dir, "manifest.json");
+    assert_eq!(read(&dir, "configuration.json"), json!(c));
+    assert_eq!(manifest["configuration_sha256"], s["configuration_sha256"]);
+    for (file, key) in [
+        ("configuration.json", "configuration_sha256"),
+        ("workloads.json", "workload_sha256"),
+    ] {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(fs::read(dir.join(file)).unwrap());
+        assert_eq!(manifest[key], format!("{digest:x}"));
+    }
+    assert_eq!(s["model_digest"], "fixed");
+    assert_eq!(manifest["status"], "completed_with_errors");
+    assert_eq!(rows.len(), 5);
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row["workload"], manifest["order"][i]);
+        assert_eq!(row["warmup"], i == 0);
+        let r = &row["record"];
+        let n = samples
+            .iter()
+            .filter(|v| v["request_id"] == r["request_id"])
+            .count();
+        assert_eq!(r["resources"]["sample_count"], n);
+        assert!(n >= 2);
+        assert!(
+            r["resources"]["sampled_peak_aether_working_set_bytes"]
+                .as_u64()
+                .unwrap()
+                > 0
+        );
+        if row["success"] == true {
+            let t = &r["response"]["timings"];
+            let v = &r["metrics"];
+            assert_eq!(r["response"]["model"], manifest["backend"]["model"]["name"]);
+            assert_eq!(v["total_tokens"], t["eval_count"].as_u64().unwrap() + 3);
+            assert_eq!(v["prompt_tokens_per_second"], 6.0);
+            assert_eq!(v["load_seconds"], 0.1);
+            assert_eq!(
+                v["backend_seconds"],
+                t["total_duration_ns"].as_f64().unwrap() / 1e9
+            );
+        }
+    }
+    for key in [
+        "sampled_peak_ollama_candidate_working_set_bytes",
+        "sampled_peak_aether_plus_candidates_bytes",
+    ] {
+        let peak = rows
+            .iter()
+            .filter(|r| r["success"] == true && r["warmup"] == false)
+            .filter_map(|r| r["record"]["resources"][key].as_u64())
+            .max();
+        assert_eq!(s[key], json!(peak));
+    }
+    assert_eq!(rows[2]["record"]["response"]["text"], "partial");
+    assert_eq!(s["failed_sequences"], json!([2, 4]));
+    assert_eq!(s["warmups"]["attempted"], 1);
+    assert_eq!(s["measured"]["attempted"], 4);
+    assert_eq!(s["measured"]["failed"], 2);
+    assert_eq!(s["measured"]["deterministic_correctness_rate"], 0.5);
+    let g = &s["groups"][0]["metrics"];
+    assert_eq!(g["client_seconds"]["n"], 2);
+    assert_eq!(g["generation_tokens_per_second"]["mean"], 7.0);
+    assert_eq!(g["aggregate_generation_tokens_per_second"], 5.5);
+    assert_eq!(g["backend_seconds"]["median"], 3.0);
+    assert!(
+        fs::read_to_string(dir.join("summary.md"))
+            .unwrap()
+            .contains("completed_with_errors")
+    );
+}
+#[test]
+fn unique_runs_and_fail_fast() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut m = Mock::new(|n| {
+        if n == 0 {
+            "{}".into()
+        } else {
+            response("227", 1, 1)
+        }
+    });
+    let c = &mut m.config;
+    c.benchmark.output_directory = tmp.path().into();
+    c.benchmark.continue_on_error = false;
+    c.benchmark.measured_runs = 1;
+    c.telemetry.enabled = false;
+    let p = Plan::new(c, BASELINE, true).unwrap();
+    let mut b = Ollama::new(c).unwrap();
+    let meta = b.backend_metadata().unwrap();
+    assert!(run(c, &mut b, &meta, &p).is_err());
+    let first = fs::read_dir(tmp.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(read(&first, "manifest.json")["status"], "incomplete");
+    assert_eq!(
+        read(&first, "summary.json")["measured"]["infrastructure_success_rate"],
+        Value::Null
+    );
+    let second = run(c, &mut b, &meta, &p).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(lines(&second, "requests.jsonl").len(), 4);
+    assert_eq!(read(&second, "summary.json")["measured"]["successful"], 3);
+}
+#[test]
+fn cli_overrides_environment() {
+    let out = isolated_cli()
+        .env("AETHER_INFERENCE_MODEL", "env")
+        .args(["config", "show", "--model", "explicit"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()["configuration"]["inference"]["model"],
+        "explicit"
+    );
+}
+
+#[test]
+#[ignore = "requires release mode and an explicitly selected installed Ollama model"]
+fn real_local_chat() {
+    assert_eq!(std::env::var("AETHER_REAL").as_deref(), Ok("1"));
+    let model = std::env::var("AETHER_INFERENCE_MODEL").unwrap();
+    let result = isolated_cli()
+        .args([
+            "infer",
+            "--model",
+            &model,
+            "--max-tokens",
+            "16",
+            "--json",
+            "Return only 7.",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()["record"]["response"]["done"],
+        true
+    );
+}
+
+// Only optimized binaries accept the bench command. These still use loopback mocks.
+#[cfg(not(debug_assertions))]
+#[test]
+fn release_profiles() {
+    let m = Mock::new(|_| response("227", 6, 2));
+    let tmp = tempfile::tempdir().unwrap();
+    for (profile, n) in [("smoke", 3), ("baseline", 36)] {
+        let output = isolated_cli()
+            .args([
+                "bench",
+                "--profile",
+                profile,
+                "--base-url",
+                &m.config.inference.base_url,
+                "--output",
+            ])
+            .arg(tmp.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let path = String::from_utf8(output.stdout).unwrap();
+        let dir = Path::new(path.trim());
+        let manifest = read(dir, "manifest.json");
+        let summary = read(dir, "summary.json");
+        let rows = lines(dir, "requests.jsonl");
+        assert_eq!(manifest["build_profile"], "release");
+        assert_eq!(rows.len(), n + 1);
+        assert_eq!(summary["measured"]["successful"], n);
+        assert_eq!(summary["warmups"]["attempted"], 1);
+        assert_eq!(
+            summary["measured"]["validated"],
+            if profile == "smoke" { 3 } else { 30 }
+        );
+        let mut budget = 0;
+        for (i, r) in rows.iter().enumerate() {
+            assert_eq!(manifest["order"][i], r["workload"]);
+            assert_eq!(r["record"]["metrics"]["generation_tokens_per_second"], 3.);
+            assert_eq!(r["record"]["metrics"]["total_tokens"], 9);
+            assert_eq!(r["warmup"], i == 0);
+            budget += r["max_tokens"].as_u64().unwrap();
+        }
+        assert_eq!(manifest["max_generation_budget"], budget);
+    }
+}
+#[cfg(not(debug_assertions))]
+#[test]
+fn interrupted_child_keeps_complete_rows() {
+    use std::sync::mpsc;
+    let (tx, rx) = mpsc::channel();
+    let (resume, paused) = mpsc::channel();
+    let m = Mock::new(move |n| {
+        if n == 1 {
+            tx.send(()).unwrap();
+            let _ = paused.recv_timeout(Duration::from_secs(15));
+        }
+        response("227", 1, 1)
+    });
+    let tmp = tempfile::tempdir().unwrap();
+    let mut child = isolated_cli()
+        .args([
+            "bench",
+            "--profile",
+            "smoke",
+            "--base-url",
+            &m.config.inference.base_url,
+            "--output",
+        ])
+        .arg(tmp.path())
+        .spawn()
+        .unwrap();
+    let pending = rx.recv_timeout(Duration::from_secs(15));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    resume.send(()).unwrap();
+    pending.unwrap();
+    let dir = fs::read_dir(tmp.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(lines(&dir, "requests.jsonl").len(), 1);
+    let manifest = read(&dir, "manifest.json");
+    assert_eq!(manifest["status"], "running");
+    assert_eq!(manifest["pending"]["sequence"], 1);
+    assert!(manifest["end_utc"].is_null());
+}
+fn isolated_cli() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_aether"));
+    for (key, _) in std::env::vars_os() {
+        if key
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("AETHER_")
+        {
+            command.env_remove(key);
+        }
+    }
+    command
+}
+#[test]
+fn json_cli_keeps_diagnostics_separate() {
+    let m = Mock::new(|_| response("answer", 8, 1));
+    let result = isolated_cli()
+        .args([
+            "infer",
+            "--base-url",
+            &m.config.inference.base_url,
+            "--json",
+            "hello",
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    let v: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(v["record"]["response"]["text"], "answer");
+    assert_eq!(v["record"]["before"]["state"], "resident");
+    assert_eq!(v["record"]["metrics"]["generation_tokens_per_second"], 8.0);
+}
+#[test]
+fn residency_states() {
+    let m = Mock::serve(|_, _| r#"{"models":[]}"#.into());
+    assert_eq!(m.backend().residency().state, "unloaded");
+    let m = Mock::serve(|_, _| "{}".into());
+    let state = m.backend().residency();
+    assert_eq!(state.state, "unknown");
+    assert!(state.observation_error.is_some());
+}
+#[test]
+fn reject_unexpected_response_model() {
+    let m = Mock::new(|_| response("unexpected", 1, 1).replace("llama3.2:3b", "other"));
+    assert!(
+        m.generate()
+            .unwrap_err()
+            .to_string()
+            .contains("unexpected response model")
+    );
+}
+
+fn identity_run(
+    ps: impl Fn(usize) -> String + Send + 'static,
+    runs: u32,
+    expected_calls: usize,
+    stop: bool,
+) -> (Value, Value, Vec<Value>) {
+    let mock = Mock::serve(move |path, n| match path {
+        "/api/version" => r#"{"version":"mock"}"#.into(),
+        "/api/tags" => r#"{"models":[{"name":"llama3.2:3b","digest":"fixed"}]}"#.into(),
+        "/api/show" => r#"{"details":{}}"#.into(),
+        "/api/ps" => ps(n),
+        "/api/chat" => response("227", 10, 1),
+        _ => panic!("unexpected endpoint {path}"),
+    });
+    let tmp = tempfile::tempdir().unwrap();
+    let mut cfg = mock.config.clone();
+    cfg.telemetry.enabled = false;
+    cfg.benchmark.output_directory = tmp.path().into();
+    cfg.benchmark.warmup_runs = 0;
+    cfg.benchmark.measured_runs = runs;
+    let mut tasks: Value = serde_json::from_str(BASELINE).unwrap();
+    tasks.as_array_mut().unwrap().truncate(1);
+    let plan = Plan::new(&cfg, &tasks.to_string(), false).unwrap();
+    let mut b = Ollama::new(&cfg).unwrap();
+    let meta = b.backend_metadata().unwrap();
+    let result = run(&cfg, &mut b, &meta, &plan);
+    assert_eq!(result.is_err(), stop);
+    assert_eq!(mock.requests.lock().unwrap().len(), expected_calls);
+    let dir = fs::read_dir(tmp.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let m = read(&dir, "manifest.json");
+    let s = read(&dir, "summary.json");
+    assert_eq!(m["status"], s["status"]);
+    assert_eq!(m["status"], if stop { "incomplete" } else { "completed" });
+    assert!(m["pending"].is_null());
+    assert_eq!(m["attempted"], expected_calls);
+    (m, s, lines(&dir, "requests.jsonl"))
+}
+
+const CONFLICT: &str =
+    r#"{"models":[{"name":"alias","digest":"fixed"},{"name":"llama3.2:3b","digest":"different"}]}"#;
+
+#[test]
+fn digest_conflict_before_chat_stops_without_attempt() {
+    let (m, s, rows) = identity_run(|_| CONFLICT.into(), 2, 0, true);
+    assert!(rows.is_empty());
+    assert_eq!(s["measured"]["attempted"], 0);
+    assert_eq!(m["stop_reason"]["sequence"], 0);
+    assert_eq!(m["stop_reason"], s["stop_reason"]);
+    assert_eq!(m["stop_reason"]["phase"], "before");
+    assert_eq!(m["stop_reason"]["digest_conflict"]["observed"], "different");
+    let detail = m["stop_reason"]["detail"].as_str().unwrap();
+    assert!(detail.contains("fixed") && detail.contains("different"));
+}
+
+#[test]
+fn late_conflict_preserves_prior_valid_call() {
+    let (_, s, rows) = identity_run(
+        |n| {
+            if n < 2 {
+                r#"{"models":[{"name":"llama3.2:3b","digest":"fixed"}]}"#.into()
+            } else {
+                CONFLICT.into()
+            }
+        },
+        3,
+        2,
+        true,
+    );
+    assert_eq!(rows.len(), 2);
+    assert_eq!(s["stop_reason"]["kind"], "digest_conflict");
+    assert_eq!(s["stop_reason"]["phase"], "after");
+    assert_eq!(s["stop_reason"]["sequence"], 1);
+    assert_eq!(s["stop_reason"]["digest_conflict"]["expected"], "fixed");
+    assert_eq!(s["measured"]["validated"], 1);
+    assert_eq!(s["measured"]["successful"], 1);
+    assert_eq!(s["measured"]["failed"], 1);
+    assert_eq!(s["groups"][0]["metrics"]["client_seconds"]["n"], 1);
+}
+
+#[test]
+fn digest_conflict_after_chat_retains_response_and_excludes_metrics() {
+    for runs in [1, 2] {
+        let (_, s, rows) = identity_run(
+            |n| {
+                if n == 0 {
+                    r#"{"models":[]}"#.into()
+                } else {
+                    CONFLICT.into()
+                }
+            },
+            runs,
+            1,
+            true,
+        );
+        assert_eq!(rows.len(), 1);
+        let r = &rows[0];
+        assert_eq!(r["success"], false);
+        assert_eq!(r["record"]["response"]["text"], "227");
+        assert_eq!(r["record"]["metrics"]["total_tokens"], 13);
+        assert_eq!(r["record"]["after"]["state"], "conflict");
+        assert!(r["correct"].is_null());
+        assert_eq!(s["measured"]["failed"], 1);
+        assert_eq!(s["measured"]["validated"], 0);
+        assert_eq!(s["failed_sequences"], json!([0]));
+        assert_eq!(s["groups"].as_array().unwrap().len(), 2);
+        for g in s["groups"].as_array().unwrap() {
+            assert!(g["metrics"]["client_seconds"].is_null());
+            assert!(g["metrics"]["aggregate_generation_tokens_per_second"].is_null());
+        }
+    }
+}
+
+#[test]
+fn unavailable_residency_is_not_a_digest_conflict() {
+    let (_, s, rows) = identity_run(|_| "{}".into(), 1, 1, false);
+    assert_eq!(s["measured"]["successful"], 1);
+    assert_eq!(rows[0]["record"]["before"]["state"], "unknown");
+    assert!(rows[0]["record"]["before"]["observation_error"].is_string());
+}
+
+#[test]
+fn completed_call_survives_final_sample_failure() {
+    let mut c = config();
+    c.telemetry.sampling_interval_ms = 60000;
+    let mut count = 0;
+    let (value, resources) = aether_telemetry::monitored(
+        &c,
+        |_| {
+            count += 1;
+            if count == 2 {
+                anyhow::bail!("sample write failed")
+            }
+            Ok(())
+        },
+        || "completed",
+    )
+    .unwrap();
+    assert_eq!(value, "completed");
+    assert_eq!(resources.sample_count, 1);
+    assert!(
+        json!(resources)["sampling_error"]
+            .as_str()
+            .unwrap()
+            .contains("sample write failed")
+    );
+}

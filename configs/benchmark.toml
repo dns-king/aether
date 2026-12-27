@@ -1,0 +1,4 @@
+[benchmark]
+warmup_runs = 1
+measured_runs = 3
+continue_on_error = true

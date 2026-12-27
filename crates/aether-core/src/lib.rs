@@ -1,0 +1,233 @@
+#![forbid(unsafe_code)]
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf};
+
+macro_rules! section {
+    ($name:ident { $($key:ident : $ty:ty),* $(,)? }) => {
+        #[derive(Clone,Debug,Deserialize,Serialize)]
+        #[serde(deny_unknown_fields)]
+        pub struct $name { $(pub $key: $ty),* }
+    };
+}
+section!(Runtime {
+    execution_mode: String,
+    max_concurrent_inference: u32,
+    request_timeout_seconds: u64,
+    memory_budget_mib: u32
+});
+section!(Inference {
+    backend: String,
+    base_url: String,
+    model: String,
+    context_length: u32,
+    max_output_tokens: u32,
+    temperature: f64,
+    seed: i64,
+    num_gpu: u32,
+    num_thread: Option<u32>,
+    keep_alive_seconds: Option<u32>
+});
+section!(Telemetry {
+    enabled: bool,
+    sampling_interval_ms: u64,
+    structured_logging: bool
+});
+section!(Benchmark {
+    warmup_runs: u32,
+    measured_runs: u32,
+    output_directory: PathBuf,
+    continue_on_error: bool
+});
+section!(Config {
+    runtime: Runtime,
+    inference: Inference,
+    telemetry: Telemetry,
+    benchmark: Benchmark
+});
+pub type Origins = BTreeMap<String, String>;
+
+impl Config {
+    pub fn load(
+        file: Option<&str>,
+        env: impl Fn(&str) -> Option<String>,
+        cli: &[(&str, String)],
+        smoke: bool,
+    ) -> Result<(Self, Origins)> {
+        let mut table = include_str!("../../../configs/default.toml").parse::<toml::Table>()?;
+        let supplied = file.unwrap_or_default().parse::<toml::Table>()?;
+        let mut origins = Origins::new();
+        for key in supplied.keys() {
+            ensure!(table.contains_key(key), "unknown section {key}");
+        }
+        for (section, values) in table.iter_mut() {
+            let entries = values.as_table_mut().context("invalid built-in section")?;
+            if section == "inference" {
+                for name in ["num_thread", "keep_alive_seconds"] {
+                    entries.insert(name.into(), 0.into());
+                }
+            }
+            let mut overrides = supplied
+                .get(section)
+                .map(|v| {
+                    v.as_table()
+                        .cloned()
+                        .context("expected a configuration table")
+                })
+                .transpose()?
+                .unwrap_or_default();
+            for (name, field) in entries.iter_mut() {
+                let path = format!("{section}.{name}");
+                let var = format!("AETHER_{section}_{name}").to_ascii_uppercase();
+                let input = overrides.remove(name);
+                let (raw, origin) = if let Some((_, value)) = cli.iter().find(|(k, _)| *k == path) {
+                    (Some(value.clone()), "CLI".into())
+                } else if let Some(value) = env(&var) {
+                    (Some(value), var)
+                } else if let Some(value) = input {
+                    *field = value;
+                    (None, "file".into())
+                } else if smoke && path == "benchmark.measured_runs" {
+                    *field = 1.into();
+                    (None, "smoke".into())
+                } else {
+                    continue;
+                };
+                if let Some(value) = raw {
+                    *field = if field.is_str() {
+                        value.into()
+                    } else if field.is_bool() {
+                        value.parse::<bool>().with_context(|| path.clone())?.into()
+                    } else if field.is_float() {
+                        value.parse::<f64>().with_context(|| path.clone())?.into()
+                    } else {
+                        value.parse::<i64>().with_context(|| path.clone())?.into()
+                    };
+                }
+                origins.insert(path, origin);
+            }
+            ensure!(
+                overrides.is_empty(),
+                "unknown {section} fields {:?}",
+                overrides.keys().collect::<Vec<_>>()
+            );
+            if section == "inference" {
+                for name in ["num_thread", "keep_alive_seconds"] {
+                    if !origins.contains_key(&format!("inference.{name}")) {
+                        entries.remove(name);
+                    }
+                }
+            }
+        }
+        let cfg: Self = table.try_into()?;
+        cfg.validate()?;
+        Ok((cfg, origins))
+    }
+    pub fn validate(&self) -> Result<()> {
+        let i = &self.inference;
+        let r = &self.runtime;
+        ensure!(
+            r.execution_mode == "cpu"
+                && i.num_gpu == 0
+                && r.max_concurrent_inference == 1
+                && i.backend == "ollama",
+            "only CPU Ollama with num_gpu=0 and one request at a time is supported"
+        );
+        ensure!(
+            r.memory_budget_mib > 0 && (1..=86400).contains(&r.request_timeout_seconds),
+            "positive memory budget and timeout (1..86400 seconds) required"
+        );
+        ensure!(
+            !i.model.is_empty() && !i.model.chars().any(|c| c.is_whitespace() || c.is_control()),
+            "invalid model identifier"
+        );
+        let addr = i
+            .base_url
+            .strip_prefix("http://")
+            .and_then(|s| s.parse::<SocketAddr>().ok())
+            .context("base_url must be http://<loopback IP>:<port>")?;
+        ensure!(
+            addr.ip().is_loopback() && addr.port() != 0 && i.base_url == format!("http://{addr}"),
+            "canonical loopback address required"
+        );
+        ensure!(
+            i.max_output_tokens > 0
+                && i.max_output_tokens < i.context_length
+                && i.context_length <= i32::MAX as u32,
+            "require 0 < max_output_tokens < context_length <= 2147483647"
+        );
+        ensure!(
+            (0.0..=2.0).contains(&i.temperature) && i.seed >= 0,
+            "temperature must be 0..2 and seed nonnegative"
+        );
+        ensure!(
+            i.num_thread.is_none_or(|n| (1..=1024).contains(&n)),
+            "num_thread must be 1..1024"
+        );
+        ensure!(
+            (1..=86400000).contains(&self.telemetry.sampling_interval_ms),
+            "sampling_interval_ms must be 1..86400000"
+        );
+        let b = &self.benchmark;
+        ensure!(
+            b.measured_runs > 0 && b.measured_runs <= 10000 && b.warmup_runs <= 10000,
+            "require 1..10000 measured runs and 0..10000 warmups"
+        );
+        ensure!(
+            !b.output_directory.as_os_str().is_empty(),
+            "empty output_directory"
+        );
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn defaults() {
+        let (c, o) = Config::load(None, |_| None, &[], false).unwrap();
+        assert!(o.is_empty());
+        assert_eq!(c.inference.num_thread, None);
+        assert_eq!(c.runtime.memory_budget_mib, 8192);
+    }
+    #[test]
+    fn precedence() {
+        let file = Some("[inference]\nnum_thread=4\nmodel='file'");
+        let env = |k: &str| (k == "AETHER_INFERENCE_MODEL").then(|| "env".into());
+        let (c, _) = Config::load(file, env, &[], true).unwrap();
+        assert_eq!(c.inference.model, "env");
+        assert_eq!(c.inference.num_thread, Some(4));
+        assert_eq!(c.benchmark.measured_runs, 1);
+        assert_eq!(
+            Config::load(file, env, &[("inference.model", "cli".into())], false)
+                .unwrap()
+                .0
+                .inference
+                .model,
+            "cli"
+        );
+    }
+    #[test]
+    fn invalid() {
+        for bad in [
+            "context_length=0",
+            "max_output_tokens=0",
+            "max_output_tokens=2048",
+            "num_thread=0",
+            "num_gpu=1",
+            "temperature=nan",
+            "model=' '",
+            "base_url='http://example.org:80'",
+            "base_url='http://127.0.0.1:123@host'",
+            "base_url='http://192.168.0.1:80'",
+            "[telemetry]\nsampling_interval_ms=0",
+            "[benchmark]\nmeasured_runs=0",
+            "[runtime]\nrequest_timeout_seconds=0",
+        ] {
+            assert!(
+                Config::load(Some(&format!("[inference]\n{bad}")), |_| None, &[], false).is_err(),
+                "{bad}"
+            );
+        }
+    }
+}

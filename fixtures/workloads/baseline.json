@@ -1,0 +1,146 @@
+[
+  {
+    "id": "sum",
+    "version": 1,
+    "category": "math",
+    "description": "Self-contained math task (sum)",
+    "group": "short",
+    "prompt": "Compute 37 times 6 plus 5. Return only the integer.",
+    "max_tokens": 64,
+    "check": {
+      "exact": "227"
+    }
+  },
+  {
+    "id": "ticket",
+    "version": 1,
+    "category": "extraction",
+    "description": "Self-contained extraction task (ticket)",
+    "group": "short",
+    "prompt": "Ticket ID: QK-831. Owner: Ada. Return only the ticket ID.",
+    "max_tokens": 64,
+    "check": {
+      "exact": "QK-831"
+    }
+  },
+  {
+    "id": "route",
+    "version": 1,
+    "category": "classification",
+    "description": "Self-contained classification task (route)",
+    "group": "short",
+    "prompt": "Label a failed payment BILLING and a lost password ACCESS. A payment failed. Return the label only.",
+    "max_tokens": 64,
+    "check": {
+      "exact": "BILLING"
+    }
+  },
+  {
+    "id": "capital",
+    "version": 1,
+    "category": "factual",
+    "description": "Self-contained factual task (capital)",
+    "group": "short",
+    "prompt": "Given that Accra is the capital of Ghana, return only Ghana's capital.",
+    "max_tokens": 64,
+    "check": {
+      "exact": "Accra"
+    }
+  },
+  {
+    "id": "order",
+    "version": 1,
+    "category": "logic",
+    "description": "Self-contained logic task (order)",
+    "group": "short",
+    "prompt": "Rin finishes before Jo. Jo finishes before Kai. No ties. Who finishes last? Return only the name.",
+    "max_tokens": 64,
+    "check": {
+      "exact": "Kai"
+    }
+  },
+  {
+    "id": "record",
+    "version": 1,
+    "category": "json",
+    "description": "Self-contained json task (record)",
+    "group": "short",
+    "prompt": "Return only a JSON object with exactly two fields. Set city to Durban and count to the integer 7.",
+    "max_tokens": 64,
+    "check": {
+      "json": {
+        "city": "Durban",
+        "count": 7
+      }
+    }
+  },
+  {
+    "id": "boxes",
+    "version": 1,
+    "category": "math",
+    "description": "Self-contained math task (boxes)",
+    "group": "medium",
+    "prompt": "A depot starts with 32 full boxes of 12 bolts each. Three full boxes are shipped. A technician removes five loose bolts from another box, then returns two of those five to it. No other stock moves. How many bolts are left? Return just the integer.",
+    "max_tokens": 64,
+    "check": {
+      "exact": "345"
+    }
+  },
+  {
+    "id": "sort",
+    "version": 1,
+    "category": "code",
+    "description": "Self-contained code task (sort)",
+    "group": "medium",
+    "prompt": "Write a Python function unique_ordered(items) returning a new list of distinct strings in first appearance order. Input is a list of strings, possibly empty. Equality is case sensitive. Do not modify the input. Include two example assertions, one for an empty list and one with repeated items. Return code only.",
+    "max_tokens": 128
+  },
+  {
+    "id": "brief",
+    "version": 1,
+    "category": "summary",
+    "description": "Self-contained summary task (brief)",
+    "group": "medium",
+    "prompt": "Summarize in one sentence, retaining the deadline and exception. The library will close its west wing for window repairs on Monday. The contractor will finish by Friday at noon. All west wing bookings move to the east annex. The map room is the only exception and will remain open for booked visitors throughout the repairs.",
+    "max_tokens": 128
+  },
+  {
+    "id": "inventory",
+    "version": 1,
+    "category": "json",
+    "description": "Self-contained json task (inventory)",
+    "group": "medium",
+    "prompt": "Report final inventory as a JSON object with keys red and blue only, using integers. At opening there were 13 red and 17 blue parts. The first delivery added four red and two blue parts. The afternoon order used five red and one blue part. There were no losses.",
+    "max_tokens": 64,
+    "check": {
+      "json": {
+        "red": 12,
+        "blue": 18
+      }
+    }
+  },
+  {
+    "id": "ledger-north",
+    "version": 1,
+    "category": "retrieval",
+    "description": "Self-contained retrieval task (ledger-north)",
+    "group": "long",
+    "prompt": "Read the north archive. Each line gives the station number, dispatch code and shift. Return only the dispatch code for station 21.\nStation 1: N-331, morning.\nStation 2: N-468, night.\nStation 3: N-605, evening.\nStation 4: N-742, morning.\nStation 5: N-879, night.\nStation 6: N-19, evening.\nStation 7: N-156, morning.\nStation 8: N-293, night.\nStation 9: N-430, evening.\nStation 10: N-567, morning.\nStation 11: N-704, night.\nStation 12: N-841, evening.\nStation 13: N-978, morning.\nStation 14: N-118, night.\nStation 15: N-255, evening.\nStation 16: N-392, morning.\nStation 17: N-529, night.\nStation 18: N-666, evening.\nStation 19: N-803, morning.\nStation 20: N-940, night.\nStation 21: N-80, evening.\nStation 22: N-217, morning.\nStation 23: N-354, night.\nStation 24: N-491, evening.\nStation 25: N-628, morning.\nStation 26: N-765, night.\nStation 27: N-902, evening.\nStation 28: N-42, morning.\nStation 29: N-179, night.\nStation 30: N-316, evening.\nStation 31: N-453, morning.\nStation 32: N-590, night.\nStation 33: N-727, evening.\nStation 34: N-864, morning.\nStation 35: N-4, night.\nStation 36: N-141, evening.\nStation 37: N-278, morning.\nStation 38: N-415, night.\nStation 39: N-552, evening.\nStation 40: N-689, morning.\nStation 41: N-826, night.\nStation 42: N-963, evening.\nStation 43: N-103, morning.\nStation 44: N-240, night.\nStation 45: N-377, evening.\nStation 46: N-514, morning.\nStation 47: N-651, night.\nStation 48: N-788, evening.\nStation 49: N-925, morning.\nStation 50: N-65, night.\nStation 51: N-202, evening.\nStation 52: N-339, morning.\nStation 53: N-476, night.\nStation 54: N-613, evening.\nStation 55: N-750, morning.\nStation 56: N-887, night.\nStation 57: N-27, evening.\nStation 58: N-164, morning.\nStation 59: N-301, night.\nStation 60: N-438, evening.\nStation 61: N-575, morning.\nStation 62: N-712, night.\nStation 63: N-849, evening.\nStation 64: N-986, morning.\nStation 65: N-126, night.\nStation 66: N-263, evening.\nStation 67: N-400, morning.\nStation 68: N-537, night.\nStation 69: N-674, evening.\nStation 70: N-811, morning.\nStation 71: N-948, night.\nStation 72: N-88, evening.\nStation 73: N-225, morning.\nStation 74: N-362, night.\nStation 75: N-499, evening.\nStation 76: N-636, morning.\nStation 77: N-773, night.\nStation 78: N-910, evening.\nStation 79: N-50, morning.\nStation 80: N-187, night.\nStation 81: N-324, evening.\nStation 82: N-461, morning.\nStation 83: N-598, night.\nStation 84: N-735, evening.\nStation 85: N-872, morning.",
+    "max_tokens": 64,
+    "check": {
+      "exact": "N-80"
+    }
+  },
+  {
+    "id": "ledger-south",
+    "version": 1,
+    "category": "retrieval",
+    "description": "Self-contained retrieval task (ledger-south)",
+    "group": "long",
+    "prompt": "Read the south archive. Each line gives the station number, dispatch code and shift. Return only the dispatch code for station 69.\nStation 1: S-350, morning.\nStation 2: S-487, night.\nStation 3: S-624, evening.\nStation 4: S-761, morning.\nStation 5: S-898, night.\nStation 6: S-38, evening.\nStation 7: S-175, morning.\nStation 8: S-312, night.\nStation 9: S-449, evening.\nStation 10: S-586, morning.\nStation 11: S-723, night.\nStation 12: S-860, evening.\nStation 13: S-0, morning.\nStation 14: S-137, night.\nStation 15: S-274, evening.\nStation 16: S-411, morning.\nStation 17: S-548, night.\nStation 18: S-685, evening.\nStation 19: S-822, morning.\nStation 20: S-959, night.\nStation 21: S-99, evening.\nStation 22: S-236, morning.\nStation 23: S-373, night.\nStation 24: S-510, evening.\nStation 25: S-647, morning.\nStation 26: S-784, night.\nStation 27: S-921, evening.\nStation 28: S-61, morning.\nStation 29: S-198, night.\nStation 30: S-335, evening.\nStation 31: S-472, morning.\nStation 32: S-609, night.\nStation 33: S-746, evening.\nStation 34: S-883, morning.\nStation 35: S-23, night.\nStation 36: S-160, evening.\nStation 37: S-297, morning.\nStation 38: S-434, night.\nStation 39: S-571, evening.\nStation 40: S-708, morning.\nStation 41: S-845, night.\nStation 42: S-982, evening.\nStation 43: S-122, morning.\nStation 44: S-259, night.\nStation 45: S-396, evening.\nStation 46: S-533, morning.\nStation 47: S-670, night.\nStation 48: S-807, evening.\nStation 49: S-944, morning.\nStation 50: S-84, night.\nStation 51: S-221, evening.\nStation 52: S-358, morning.\nStation 53: S-495, night.\nStation 54: S-632, evening.\nStation 55: S-769, morning.\nStation 56: S-906, night.\nStation 57: S-46, evening.\nStation 58: S-183, morning.\nStation 59: S-320, night.\nStation 60: S-457, evening.\nStation 61: S-594, morning.\nStation 62: S-731, night.\nStation 63: S-868, evening.\nStation 64: S-8, morning.\nStation 65: S-145, night.\nStation 66: S-282, evening.\nStation 67: S-419, morning.\nStation 68: S-556, night.\nStation 69: S-693, evening.\nStation 70: S-830, morning.\nStation 71: S-967, night.\nStation 72: S-107, evening.\nStation 73: S-244, morning.\nStation 74: S-381, night.\nStation 75: S-518, evening.\nStation 76: S-655, morning.\nStation 77: S-792, night.\nStation 78: S-929, evening.\nStation 79: S-69, morning.\nStation 80: S-206, night.\nStation 81: S-343, evening.\nStation 82: S-480, morning.\nStation 83: S-617, night.\nStation 84: S-754, evening.\nStation 85: S-891, morning.",
+    "max_tokens": 64,
+    "check": {
+      "exact": "S-693"
+    }
+  }
+]

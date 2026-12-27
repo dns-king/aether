@@ -1,0 +1,28 @@
+[runtime]
+execution_mode = "cpu"
+max_concurrent_inference = 1
+request_timeout_seconds = 180
+memory_budget_mib = 8192
+
+[inference]
+backend = "ollama"
+base_url = "http://127.0.0.1:11434"
+model = "llama3.2:3b"
+context_length = 2048
+max_output_tokens = 128
+temperature = 0.0
+seed = 42
+num_gpu = 0
+# num_thread = 4
+# keep_alive_seconds = 300
+
+[telemetry]
+enabled = true
+sampling_interval_ms = 250
+structured_logging = true
+
+[benchmark]
+warmup_runs = 1
+measured_runs = 3
+output_directory = "benchmarks/results"
+continue_on_error = true
