@@ -2,6 +2,8 @@
 
 Adaptive Execution and Task Handling Engine for Reasoning
 
+> **AETHER is in active development.** Commands, configuration options and benchmark methods may change.
+
 AETHER measures the cost of direct, non-streaming local Ollama inference before introducing agent orchestration. This Rust 2024 workspace provides an inference CLI, resource sampling and reproducible single-model benchmarks. It has no agents, repository access or code execution.
 
 The initial target is Windows 11 x64, an Intel Core i5-12450H (4P + 4E, 12 logical processors) and 16 GB RAM. One request runs at a time. The 8192 MiB working-set target is experimental and advisory. Leave room for Windows and other applications.
