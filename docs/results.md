@@ -96,3 +96,67 @@ After the digest and resource-write fixes, a separate release run on the same la
 Windows measurements paired with all 32 smoke and 558 baseline samples within 109 ms. The baseline combined peaks differed by 0.18%, although the largest individual paired difference was 101.04 MiB. The system had little free headroom despite the process sum staying below the advisory target. Available memory and background conditions varied between runs. The difference in throughput cannot be attributed to the fixes.
 
 The runs began on 27 December 2026 UTC at 15:43:42 (smoke, `473806a1-a7ae-43e2-82e2-24709b5256a6`) and 15:44:02 (baseline, `89b47cc7-6a89-448a-acd4-f694b9161600`). A separate local record contains the source and release executable hashes. The earlier runs above remain separate.
+
+## Controlled local comparisons
+
+On 28 December 2026 UTC, an unpublished experimental release build based on `8149565` used the same installed Q4_K_M digest on the target laptop with context 2048, temperature 0, seed 42 and CPU requested. The admission policy required at least 1024 MiB available before each call. Measurements below exclude warm-ups. An independent local recalculation checked the executable, source and input fingerprints, fixture scoring, sequence, residency, token accounting, raw timings, distributions and simultaneous working-set peaks. The previous baselines above remain separate.
+
+Each experiment ran sequentially for three rounds using the [original prompts and validators](../fixtures/workloads/baseline.json). Aggregate generation rate divides summed generated tokens by summed backend generation time. First visible content measures the interval from dispatch to the first non-empty assistant text available to the client.
+
+| Comparison | Tasks | Order and warm-ups |
+|---|---|---|
+| Streaming | capital, boxes, record, ledger-north | One warm-up per mode, then matched pairs with each mode first six times. Neither mode rendered to a terminal. |
+| CPU threads | ticket, ledger-south, sum | Default, 2, 4, 6, 8, 12 in the first round, reversed in the second and mixed in the third. One ticket warm-up per block. |
+| Output limits | ticket, boxes, inventory, record | One warm-up per limit, then cyclic orders of 64, 128 and 256 tokens overriding fixture limits. |
+
+Each smoke run completed three measured calls, scored two strict passes and generated 72 measured tokens. Non-streaming median wall time was 0.970 s and streaming median wall time was 0.719 s. Median first visible content in streaming smoke was 0.176 s. The smoke run IDs were `1bd42d4d-cfee-4b9b-a0b8-1a4903f42b77` and `27cfbbfc-d09d-4a05-8ea1-7702278ae519` respectively.
+
+### Streaming comparison
+
+Run `c7e756e0-7457-473a-b145-49e7f54a57f2` used backend-selected threads. Each mode completed 12 resident calls with 384 generated tokens, three length stops and three strict passes. All 12 pairs matched text exactly.
+
+| Mode | Median wall s | Mean wall s | Aggregate generation tokens/s | Median first visible s |
+|---|---:|---:|---:|---:|
+| Non-streaming | 4.212 | 4.547 | 7.37 | unavailable |
+| Streaming | 4.869 | 5.179 | 7.81 | 0.197 |
+
+First visible content ranged from 0.137 to 10.319 s with mean 1.082 s. The longest wait was a ledger lookup with 902 reported prompt tokens and 10.283 s of prompt evaluation. The client proxy measures when answer text became available. It cannot establish internal token timing.
+
+Streaming minus non-streaming wall time had a paired median of −0.044 s and mean of +0.632 s. Mean differences were −0.221 s when non-streaming went first and +1.484 s when streaming went first, six pairs each. The median client minus backend interval was 0.581 ms without streaming and 0.638 ms with streaming. These observations cannot isolate streaming overhead or establish a throughput improvement.
+
+Combined sampled working sets peaked at 2517.55 MiB. The independent Windows process sampler also observed 2517.55 MiB across 393 overlapping measured-call samples. It started after the run began, so coverage is partial. Minimum sampled available memory was 1532.82 MiB.
+
+### CPU thread characterization
+
+Run `0a4e5a62-1f65-4818-bd78-3dfe4923e500` completed 54 measured calls and 18 separate warm-ups. Each setting had nine measured calls, three strict passes, no length stops and 2955 reported prompt tokens. Windows launch arguments matched every explicit thread request for the corresponding runner PID. The default count remains unknown. A launch argument cannot establish actual utilization of individual threads.
+
+| Requested | Generated tokens | Mean wall s | Median wall s | Aggregate generation tokens/s | Round rates in order | Mean system CPU % |
+|---|---:|---:|---:|---:|---|---:|
+| Default | 261 | 7.849 | 8.386 | 8.06 | 7.15, 7.74, 9.70 | 66.5 |
+| 2 | 261 | 10.329 | 8.609 | 7.48 | 6.59, 8.09, 7.96 | 26.3 |
+| 4 | 279 | 8.150 | 7.171 | 8.16 | 6.67, 9.56, 8.85 | 46.3 |
+| 6 | 261 | 7.715 | 8.946 | 8.01 | 7.13, 9.54, 7.73 | 63.6 |
+| 8 | 279 | 7.149 | 7.295 | 9.18 | 8.94, 8.99, 9.65 | 76.7 |
+| 12 | 279 | 6.029 | 7.138 | 8.51 | 8.75, 7.81, 9.08 | 99.7 |
+
+CPU is an arithmetic mean of per-call system averages across available samples. Each 18-token versus 24-token ledger response contributed to different output totals across settings. Generation rate leaders by round were 8, 4 and default. The lowest mean wall time occurred at 12 threads. That condition included a ledger call reporting 902 prompt tokens in 0.129 s, versus 10.307 and 9.532 s on its other two rounds. It followed consecutive 12-thread blocks. The observation is retained and its cause is unknown. Three rounds and these order and output differences leave the ranking inconclusive.
+
+All 16 transitions between distinct requested settings coincided with a runner PID change during warm-up. Median reported load was 3.777 s across these transitions and 0.016 s across the measured calls. The repeated 12-thread block kept its runner. A pre-call resident snapshot alone did not identify reloads.
+
+Combined working sets peaked at 2617.74 MiB, also seen in 1781 overlapping Windows samples. Available memory briefly fell to 986.81 MiB during a call and recovered above the admission threshold by the final sample. Admission does not reserve physical memory.
+
+### Output limits
+
+Run `b4b5b907-8409-49e0-a24e-262d18c7c884` used non-streaming calls and backend-selected threads. All 36 measured calls succeeded at the infrastructure level. The initial return from the thread sweep to default settings included a 3.906 s load during the first excluded warm-up.
+
+| Limit | Generated tokens across 12 calls | Length stops | Strict passes | Mean wall s | Median wall s | Aggregate generation tokens/s |
+|---|---:|---:|---:|---:|---:|---:|
+| 64 | 516 | 6 | 3 | 4.660 | 5.568 | 9.70 |
+| 128 | 873 | 3 | 3 | 7.831 | 8.461 | 9.52 |
+| 256 | 945 | 0 | 3 | 8.644 | 8.373 | 9.39 |
+
+- **Truncation decreased.** All three boxes calls hit the limit at both 64 and 128. Inventory hit it three times at 64. Both tasks stopped normally at 256.
+- **Strict correctness stayed flat.** Only ticket passed, every time. For example, a 256-token boxes response included 345 with a long explanation. A record response enclosed the correct object in prose and Markdown. Both failed their unchanged output rules.
+- **Longer answers generally cost more time.** Mean boxes latency rose from 7.010 to 13.888 to 16.006 s as average token counts rose from 64 to 128 to 147. Inventory means were 6.872, 12.660 and 13.877 s for 64, 119 and 124 tokens on average. Ticket stayed at five tokens and record at 39 across all limits. These observed differences do not establish a universal latency penalty for a larger ceiling.
+
+The combined peak was 2392.85 MiB, compared with 2393.34 MiB across 1056 overlapping Windows observations. Minimum sampled available memory was 2428.60 MiB. Independent process samples used Windows working sets during measured calls, with partial time coverage and different sampling instants. Shared pages can count more than once. Background activity, power state, cache state and scheduling were uncontrolled.

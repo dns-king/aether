@@ -14,6 +14,22 @@ AETHER measured a combined working-set peak of **2,659.09 MiB** for itself, Olla
 
 A [follow-up run](docs/results.md#follow-up-validation) completed all 36 measured calls at 7.96 tokens/s aggregate generation and 4.819 s median latency. Available system memory fell to 422 MiB. Check system headroom as well as the process budget before benchmarking.
 
+## Benchmark comparisons
+
+These measurements come from an **unpublished experimental build** using `llama3.2:3b` (Q4_K_M) on the same CPU. The three experiments covered 114 measured calls, with warm-ups excluded. [Full results and methodology](docs/results.md#controlled-local-comparisons) include the workload mix, execution order and independent Windows memory checks.
+
+![Median time to first visible text was 0.197 seconds. Median wall time was 4.869 seconds with streaming and 4.212 seconds without it.](docs/charts/streaming.png)
+
+Streaming delivered the first visible text in **197 ms at the median**. The longest wait was 10.319 s on a ledger lookup. All 12 pairs produced identical text, and total latency varied with execution order.
+
+![Generation rates ranged from 7.48 to 9.18 tokens per second across six requested thread configurations. The chart shows the minimum and maximum round rates for each.](docs/charts/threads.png)
+
+Eight requested threads had the highest aggregate generation rate. The leader changed each round, from eight threads to four to the backend default. Three rounds leave the ranking open.
+
+![At output limits of 64, 128 and 256 tokens, length stops fell from six to three to zero. Strict passes stayed at three out of twelve, and mean latency rose from 4.660 to 8.644 seconds.](docs/charts/output-budget.png)
+
+At 256 tokens, every response finished without a length stop. **Strict passes stayed at 3 of 12** at every limit. Extra explanations and Markdown still broke exact-output checks.
+
 ## Build and run
 
 Use stable Rust with Cargo and a working native linker (on Windows, Visual Studio C++ Build Tools and Windows SDK). Run from this directory in PowerShell. The first build can require network access for crates.
