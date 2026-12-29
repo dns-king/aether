@@ -10,6 +10,7 @@ The default directory is `benchmarks/results/<UTC>-<UUID>/`. Each run creates a 
 | environment.json | Hardware, OS, memory, compiler, application and backend versions |
 | requests.jsonl | Actual sequence, warm-up flag, validation, success, response or error, raw nanoseconds, derived rates and resource endpoints |
 | resource-samples.jsonl | Timestamped process and system samples joined by request UUID |
+| admissions.jsonl | Pre-dispatch decisions by request UUID, including rejected requests |
 | summary.json | Measured and warm-up counts, failure indices, grouped distributions and simultaneous working-set peaks. A null workload marks a category group. Do not add category and task counts together. |
 | summary.md | Human-readable overview and task results |
 
@@ -24,6 +25,16 @@ if ((Get-FileHash "$dir/workloads.json").Hash -ne $m.workload_sha256) { throw 'W
 $rows = @(Get-Content "$dir/requests.jsonl" | ForEach-Object { $_ | ConvertFrom-Json })
 $rows | Group-Object warmup,success
 ```
+
+## Execution records
+
+Schema 3 flushes each decision to `admissions.jsonl` before dispatch. Join on `request_id` to read terminal accounting from `record.execution` in `requests.jsonl`. An admitted decision alone cannot prove dispatch. Older schema 2 journals included terminal accounting and were written after execution. The selective experiment also journals decisions, numbered by inference request, with UUIDs under `inference.request_id` in its request rows.
+
+Schema 3 retains earlier success and scoring fields. Read `manifest.steps` alongside `order`. Step limits and thread selections override base fixtures and settings. Warm-ups may be interleaved. The executable hash covers the running binary. The source hash covers sorted Git-listed tracked and unignored files under apps, configs, crates and fixtures plus Cargo.toml and Cargo.lock, each relative name followed by a zero byte and its binary SHA-256 digest. The checkout may have changed since compilation.
+
+`record.execution` separates terminal state, transport, timing, partial text, memory decision and cumulative usage. A length stop counts as completed transport and is labeled truncated. With no stop reason, exact exhaustion is also flagged. Cancellation, timeout or rejection stops the plan. Rejections have no attempted request row. An initial sampling fault prevents admission and is reported in the manifest.
+
+`summary.json` includes the final budget and condition distributions under `comparison`. These summaries can mix tasks or residency states. Check task groups and raw rows before comparing them. Resident pairs include both sequence indices, token counts and exact-text equality. Signed wall differences use B minus A in lexical condition order. Only equal-text pairs enter the order-specific delta summaries.
 
 ## Model identity
 
@@ -53,3 +64,13 @@ This recovery requires a writable request stream. If the whole output volume fai
 The corrected summary records `sampled_peak_ollama_candidate_working_set_bytes` and `sampled_peak_aether_plus_candidates_bytes`. Divide by 1,048,576 for MiB. Each peak is the largest sum observed in a single snapshot across successful measured requests. The warning flag can also reflect warm-ups and failed calls. Missing fields in older reports do not imply zero usage. See the [Windows validation](../docs/results.md#independent-windows-check) before interpreting older runs.
 
 Keep results private and outside source control, including any alternate output directory.
+
+## Routing and execution experiments
+
+These experiments use `<experiment>-<UUID>` directories with a separate schema. Each stores `manifest.json`, `configuration.json`, `environment.json`, `plan.json`, incremental `requests.jsonl` and a final `summary.json`. Plan and configuration fingerprints cover the saved JSON bytes. The manifest includes a router source hash. The environment snapshot precedes backend selection. Inspect `backend.json` for the matched model and version.
+
+- Routing rows join the labelled plan by zero-based index. The confusion matrix uses expected intent first. The split counts list total cases, correct decisions, deterministic selections and incorrect deterministic selections in that order. Keep original and post-fix results separate.
+- Overhead rows contain batch durations and iteration counts. Exclude warm-up rows. Summary values are nanoseconds per operation.
+- Selective inference rows join the plan by sequence and task index. Inference diagnostics and sampled resources are null when no generation was required. `pairs.jsonl` records each finished pair, including condition order and signed selective minus direct wall time. The shared cumulative budget includes the warm-up. Group comparisons exclude it. Categories and dataset splits overlap the overall totals.
+
+A crash may leave a running manifest and an unmatched row. Read only complete lines. Check the status, paired sequence and planned counts before using any reduction. Local plans contain prompts and expected answers. Raw rows may include generated text, resource information or errors. Keep them private.

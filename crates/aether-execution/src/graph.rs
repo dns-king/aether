@@ -1,0 +1,203 @@
+use crate::{router::*, tools::*};
+use aether_core::Config;
+use anyhow::{Context, Result, bail, ensure};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet, VecDeque};
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Op {
+    Input,
+    Compute(Intent),
+    Validate(Contract),
+    Infer,
+    Explain,
+    Assemble,
+    Collect,
+}
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Type {
+    Request,
+    Value,
+    Verified,
+    Text,
+    Object,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct Node {
+    pub id: u32,
+    pub op: Op,
+    pub inputs: Vec<u32>,
+    pub output: Type,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct Graph {
+    pub nodes: Vec<Node>,
+    pub output: u32,
+}
+#[derive(Debug, Serialize)]
+pub struct Schedule {
+    pub order: Vec<u32>,
+    pub depth: usize,
+    pub edges: usize,
+    pub operations: usize,
+    pub calls: u32,
+    #[serde(skip)]
+    pub(crate) index: HashMap<u32, usize>,
+    #[serde(skip)]
+    pub(crate) uses: Vec<usize>,
+}
+impl Graph {
+    pub fn build(d: &Decision) -> Result<Self> {
+        ensure!(d.accepted(), "{}", d.reason);
+        let mut nodes = vec![];
+        let mut node = |op, inputs, output| {
+            let id = nodes.len() as u32;
+            nodes.push(Node {
+                id,
+                op,
+                inputs,
+                output,
+            });
+            id
+        };
+        let source = node(Op::Input, vec![], Type::Request);
+        let output = if d.policy == Policy::Direct {
+            let text = node(Op::Infer, vec![source], Type::Text);
+            node(
+                Op::Validate(Contract::PlainText),
+                vec![text],
+                Type::Verified,
+            )
+        } else {
+            let value = node(
+                Op::Compute(*d.required_tools.first().context("missing tool")?),
+                vec![source],
+                Type::Value,
+            );
+            let verified = node(Op::Validate(d.contract), vec![value], Type::Verified);
+            if d.policy == Policy::Hybrid {
+                let explanation = node(Op::Explain, vec![verified], Type::Text);
+                node(Op::Assemble, vec![verified, explanation], Type::Object)
+            } else {
+                verified
+            }
+        };
+        Ok(Self { nodes, output })
+    }
+    pub fn validate(&self, c: &Config, d: &Decision) -> Result<Schedule> {
+        let g = &c.graph;
+        let n = self.nodes.len();
+        ensure!(n > 0 && n <= g.max_nodes, "node budget or empty graph");
+        let mut index = HashMap::new();
+        for (i, node) in self.nodes.iter().enumerate() {
+            ensure!(index.insert(node.id, i).is_none(), "duplicate node")
+        }
+        let target = *index.get(&self.output).context("missing graph output")?;
+        let mut children = vec![vec![]; n];
+        let mut counts = vec![0; n];
+        let mut queue = VecDeque::new();
+        let (mut edges, mut operations, mut calls) = (0usize, 0usize, 0u32);
+        for (i, node) in self.nodes.iter().enumerate() {
+            edges = edges
+                .checked_add(node.inputs.len())
+                .context("edge overflow")?;
+            ensure!(edges <= g.max_edges, "edge budget exceeded");
+            let mut types = vec![];
+            let mut seen = HashSet::new();
+            for id in &node.inputs {
+                let j = *index.get(id).context("missing dependency")?;
+                ensure!(i != j && seen.insert(j), "self or duplicate dependency");
+                types.push(self.nodes[j].output);
+                children[j].push(i);
+            }
+            counts[i] = types.len();
+            if types.is_empty() {
+                queue.push_back(i);
+            }
+            use Type::*;
+            let expected = match (node.op, types.as_slice()) {
+                (Op::Input, []) => Request,
+                (Op::Compute(kind), [Request]) if d.required_tools.contains(&kind) => {
+                    operations = operations
+                        .checked_add(d.prepared.as_ref().context("missing operation")?.cost())
+                        .context("operation overflow")?;
+                    Value
+                }
+                (Op::Validate(k), [Value | Text]) if k == d.contract => Verified,
+                (Op::Infer, [Request]) if d.policy == Policy::Direct => {
+                    calls += 1;
+                    Text
+                }
+                (Op::Explain, [Verified]) if d.policy == Policy::Hybrid => {
+                    calls += 1;
+                    Text
+                }
+                (Op::Assemble, [Verified, Text]) => Object,
+                (Op::Collect, [Verified | Object, ..])
+                    if types.iter().all(|t| matches!(t, Verified | Object)) =>
+                {
+                    Object
+                }
+                _ => bail!("invalid operation or incompatible references"),
+            };
+            ensure!(node.output == expected, "wrong output type");
+        }
+        ensure!(operations <= g.max_operations, "operation budget exceeded");
+        ensure!(
+            calls == d.expected_calls
+                && calls <= 1
+                && calls <= c.execution.max_calls.unwrap_or(1)
+                && (!d.deterministic_only || calls == 0),
+            "inference budget exceeded"
+        );
+        if calls > 0 {
+            ensure!(
+                c.execution
+                    .session_tokens
+                    .is_none_or(|n| n >= u64::from(c.inference.max_output_tokens)),
+                "token budget exceeded"
+            );
+        }
+        let uses = children.iter().map(Vec::len).collect();
+        let mut depth = vec![1; n];
+        let mut order = vec![];
+        while let Some(i) = queue.pop_front() {
+            order.push(self.nodes[i].id);
+            for &j in &children[i] {
+                depth[j] = depth[j].max(depth[i] + 1);
+                counts[j] -= 1;
+                if counts[j] == 0 {
+                    queue.push_back(j);
+                }
+            }
+        }
+        ensure!(order.len() == n, "dependency cycle");
+        // In an acyclic graph with exactly one sink every node reaches that sink.
+        ensure!(
+            children
+                .iter()
+                .enumerate()
+                .all(|(i, v)| v.is_empty() == (i == target)),
+            "unreachable or unused output"
+        );
+        ensure!(
+            matches!(
+                self.nodes[target].output,
+                Type::Verified | Type::Object | Type::Request
+            ),
+            "unvalidated output"
+        );
+        ensure!(depth[target] <= g.max_depth, "depth budget exceeded");
+        Ok(Schedule {
+            order,
+            depth: depth[target],
+            edges,
+            operations,
+            calls,
+            index,
+            uses,
+        })
+    }
+}

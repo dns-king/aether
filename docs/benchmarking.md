@@ -20,18 +20,40 @@ Check the pre-request snapshot for a matching tag or digest. Resident indicates 
 
 ## Metrics and statistics
 
-Backend integer nanoseconds remain in each response. Divide by 1,000,000,000 to obtain seconds. The client timer uses Instant from sending the prepared request through reading and parsing the JSON body. It excludes preparation, typed conversion, model discovery, residency checks, sampler startup and report writing. Attempt time encloses the entire generate call, including failures. Neither timer covers a complete multi-agent workflow.
+Backend integer nanoseconds remain in each response. Divide by 1,000,000,000 to obtain seconds. The non-streaming client timer uses Instant from sending the prepared request through reading and parsing the JSON body. It excludes preparation, typed conversion, model discovery, residency checks, sampler startup and report writing. Attempt time encloses the entire generate call, including failures. Neither timer covers a complete multi-agent workflow.
 
 - Prompt rate = prompt_eval_count / prompt_eval_duration_seconds.
 - Generation rate = eval_count / eval_duration_seconds.
 - End-to-end generated rate = eval_count / client_seconds.
 - Total reported tokens = prompt_eval_count + eval_count.
 - Signed timing difference = client_seconds − backend_seconds. The boundaries differ and this does not isolate network overhead.
-- Undefined values are null. No time to first token can be derived.
+- Undefined values are null. Non-streaming responses provide no first-visible measurement.
 
 A successful infrastructure result needs a valid response for the selected model with done true and no observed digest conflict. A length stop can exhaust the budget and still be a completed API call. Inspect done_reason. Failures and partial responses are retained. No retries or outlier removal. Infrastructure success divides successes by attempts. Correctness divides passing checks by successful checked responses. Exact comparisons trim surrounding whitespace. JSON checks compare the parsed value including field names, types and values. Unchecked answers have no score.
 
 Each group reports the number of available successful observations per metric, min, max, mean, median, sample standard deviation with denominator n−1, P90 and P95. Sort ascending, then interpolate linearly between adjacent zero-based ranks around p(n−1). Empty distributions are null. One observation has undefined sample deviation. Tail estimates below 100 observations are flagged as unstable. Three repetitions are exploratory. Mean generation rate weights each eligible request equally. Aggregate rate divides the sum of counts by the sum of durations for pairs with both values and positive duration.
+
+## Controlled comparisons
+
+Use `aether bench --experiment NAME --dry-run` to inspect a bounded plan. Remove the final flag to execute it in release mode. Leave benchmark counts at their defaults. Each comparison requires a digest and uses original prompts and validators, fixed sampling settings and context, and an in-memory consumer without terminal rendering.
+
+| Name | Workloads | Conditions and order | Warm-ups | Measured |
+|---|---|---|---:|---:|
+| streaming | capital, boxes, record, ledger-north | Same task twice, alternating which mode goes first by task and round | 2 | 24 |
+| threads | ticket, ledger-south, sum | Default, 2, 4, 6, 8, 12 requested threads, then reversed and mixed orders with seed offset | 18 | 54 |
+| output-budget | ticket, boxes, inventory, record | Three cyclic orders of 64, 128 and 256 tokens per task | 3 | 36 |
+
+The streaming and output comparisons warm each condition once on the first task. The thread comparison warms each four-call block on ticket. Inspect runner PIDs and load durations across each boundary, including repeated conditions. A matching tag can conceal a reload. Thread requests alone cannot prove backend configuration or actual parallelism.
+
+Output-budget uses a 256-token plan ceiling when unspecified and replaces fixture caps for this experiment only. A lower explicit ceiling fails planning. Compare length stops, strict passes, emitted tokens and latency within each task. Extra text can still fail the original validator.
+
+### Streaming timing
+
+Offsets use a monotonic clock in nanoseconds. T0 immediately precedes dispatch. T1 is the first non-empty body read, T2 the first validated record, T3 and T4 the first and last non-empty assistant deltas ready for the callback, T5 the validated terminal record including any final delta, and T6 the return from backend processing. Streaming client wall time includes framing, parsing and inline content delivery. T6 excludes the post-call residency probe and reporting. Event elapsed times start at request entry. Admission overhead includes the pre-call residency probe and policy evaluation after the resource snapshot.
+
+Use T3 minus T0 as the client-observed first-visible proxy. Headers, metadata, thinking and empty content do not qualify. T4 minus T3 measures delivery span, zero for one event and unavailable for no content. Maximum gap measures intervals between content events. Counts and gaps cannot locate individual model tokens. Token rates use backend counts and durations.
+
+Group by workload, condition and residency. Check exact response equality and token counts within same-round resident pairs. The paired wall difference includes backend variability and prompt caching. It cannot isolate decoder overhead. Inspect each ordering separately. Three observations per task and condition support descriptive comparisons only.
 
 ## Resource interpretation
 
@@ -106,3 +128,34 @@ try {
 ```
 
 A versus B characterizes the additional workflow, including changed prompts, tools and call counts. B versus C probes client differences for matched payloads. C versus D changes several settings together. None establishes a Rust language speedup. These procedures have no measured historical results here.
+
+## Selective inference
+
+Build in release mode. Use the same local model throughout the comparison. Each invocation creates a separate, ignored result directory. The first two experiments need no model or server.
+
+```powershell
+& $a bench --experiment routing
+& $a bench --experiment overhead
+& $a bench --experiment selective-inference --dry-run
+& $a bench --experiment selective-inference --memory-policy reject
+```
+
+### Classification and tool correctness
+
+The [development examples](../fixtures/routing/development-v1.json) and [versioned evaluation set](../fixtures/routing/held-out-v1.json) have distinct inputs. Each case records the expected intent, allowed policies, input form and optional expected deterministic answer. The execution crate sees only request content and constraints. The harness records the rule, decision, evaluation label, routing time and separately checked output. It never dispatches an actual model call. Any repeated evaluation after inspecting failures is a regression check. A new generalization claim requires a new test set frozen independently of rule changes.
+
+All cases, including ambiguous, invalid and unsupported requests, enter the classification denominators. A true deterministic selection requires the correct intent and an allowed deterministic policy. Precision divides these by all deterministic selections. Recall divides by cases allowing deterministic execution. Coverage divides selections by total cases. Unnecessary inference counts deterministic reference cases for which the selected policy would call a model. Numeric reference values compare numerically for this evaluation. The matched text comparison below keeps strict text and JSON checks.
+
+### Deterministic overhead
+
+The binary uses black-boxed inputs or outputs and repeated in-process batches of 1000 calls. Each timed operation uses 15 batches after a warm-up. Topological execution uses a separate series after the full routed batches, subtracting validation from instrumented graph duration. This includes status bookkeeping, input and output checks and tool work. Report batch-average nanoseconds per operation and their median. Sub-tick averages are estimates across many operations. Process startup and artifact writes are excluded. Prepared extraction and map lookup use tiny inputs. Full routing includes parsing. These measurements cannot predict costs for arbitrarily large graphs.
+
+### Matched comparison
+
+One direct model warm-up precedes three measured rounds. The 12 [baseline tasks](../fixtures/workloads/baseline.json) retain their exact prompts, validators and caps. A [separate natural-language set](../fixtures/workloads/selective-v1.json) adds seven prompts, including explicit field operations, an explanation and a hybrid task. No structured task files enter this comparison. Each round rotates task order using the seed and flips which condition runs first for each task. There are 57 pairs. Three repetitions cannot balance both orders within every task.
+
+Both conditions start with the same original text. Direct always sends it to the model. Selective includes routing, planning, validation, execution and answer assembly. Fallback sends the unchanged prompt. Hybrid sends the computed facts to one explanation call. The benchmark discovers the common model once, then shares a sequential inference engine and session budget. Every generation includes admission checks, resource sampling setup and residency observations. Deterministic paths skip these costs. The wall timer begins before dispatch or routing and ends when an answer or failure is available. Scoring, pair aggregation, artifact writes and one-time discovery are excluded. Reported timing therefore measures the local runtime path, including the overhead of monitoring an inference call.
+
+Use the sum of paired wall times for each mode. Speedup divides direct time by selective time. Relative time, call and token reductions each equal one minus the selective total divided by the direct total. Missing token usage and zero denominators yield null where relevant. Strict accuracy differences use selective minus direct passing fractions in percentage points. Length stops retain the original strict scoring rules and are counted separately from normal completion. Unchecked tasks have no correctness score. A rejected or failed call stops the comparison and leaves an incomplete run. Inspect the overall, category and baseline versus additional workload results separately. A faster wrong answer still counts as wrong.
+
+Check the original inputs, call counts, residency and response lengths before drawing conclusions. Adjacent calls can reuse work. The smaller workload deliberately includes supported grammar. Its coverage cannot be extrapolated to open-ended requests. Timings do not establish a universally faster policy.

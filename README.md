@@ -4,11 +4,21 @@ Adaptive Execution and Task Handling Engine for Reasoning
 
 > **AETHER is in active development.** Commands, configuration options and benchmark methods may change.
 
-AETHER measures the cost of direct, non-streaming local Ollama inference before introducing agent orchestration. This Rust 2024 workspace provides an inference CLI, resource sampling and reproducible single-model benchmarks. It has no agents, repository access or code execution.
+AETHER runs supported calculations and structured operations locally, and can use Ollama for requests that need language generation. The Rust 2024 workspace includes an explainable router, bounded sequential execution graphs, resource sampling and reproducible CPU benchmarks. It has no agents or arbitrary code execution.
 
-The initial target is Windows 11 x64, an Intel Core i5-12450H (4P + 4E, 12 logical processors) and 16 GB RAM. One request runs at a time. The 8192 MiB working-set target is experimental and advisory. Leave room for Windows and other applications.
+The initial target is Windows 11 x64, an Intel Core i5-12450H (4P + 4E, 12 logical processors) and 16 GB RAM. One request runs at a time. The 8192 MiB working-set target is experimental and advisory by default. Leave room for Windows and other applications.
 
-## Measured on the target laptop
+## Direct vs. selective inference
+
+On 29 December 2026, AETHER ran the same 19 prompts three times with each execution mode using `llama3.2:3b` (Q4_K_M). Direct inference sent every prompt to the model. Selective execution answered 21 requests locally without generation, cutting total wall time by **46.93%** across the 57 pairs.
+
+![Direct versus selective execution. Wall time fell from 250.63 to 133.02 seconds, generated tokens from 2,204 to 1,112 and model calls from 57 to 36. Strict matches rose from 12 to 30 out of 45 scored responses.](docs/charts/selective-inference.png)
+
+Strict matches improved by **40 percentage points**. Twelve responses per mode had no automated check. All three hybrid explanations finished within 64 tokens, but the benchmark did not score their quality.
+
+The workload mix matters. On the 12 original baseline prompts alone, selective execution reduced wall time by **16.64%**. The full comparison added seven prompts, including tasks suited to deterministic tools. See the [paired results](docs/results.md#short-explanations-for-computed-statistics) and [benchmark method](docs/benchmarking.md#selective-inference).
+
+## Earlier baseline measurements
 
 On 27 December 2026, the resident `llama3.2:3b` model completed **36 of 36 baseline requests**. Median client latency was **4.340 s** and aggregate generation throughput was **9.44 tokens/s**. Twelve of 30 checked responses passed the strict output rules. Six responses had no automated check.
 
@@ -16,9 +26,9 @@ AETHER measured a combined working-set peak of **2,659.09 MiB** for itself, Olla
 
 A [follow-up run](docs/results.md#follow-up-validation) completed all 36 measured calls at 7.96 tokens/s aggregate generation and 4.819 s median latency. Available system memory fell to 422 MiB. Check system headroom as well as the process budget before benchmarking.
 
-## Benchmark comparisons
+## Streaming, threads and output limits
 
-These measurements come from an **unpublished experimental build** using `llama3.2:3b` (Q4_K_M) on the same CPU. The three experiments covered 114 measured calls, with warm-ups excluded. [Full results and methodology](docs/results.md#controlled-local-comparisons) include the workload mix, execution order and independent Windows memory checks.
+These measurements come from an earlier experimental build using `llama3.2:3b` (Q4_K_M) on the same CPU. The three experiments covered 114 measured calls, with warm-ups excluded. [Full results and methodology](docs/results.md#controlled-local-comparisons) include the workload mix, execution order and independent Windows memory checks.
 
 ![Median time to first visible text was 0.197 seconds. Median wall time was 4.869 seconds with streaming and 4.212 seconds without it.](docs/charts/streaming.png)
 
@@ -46,7 +56,7 @@ $a = '.\target\release\aether.exe'
 & $a doctor
 ```
 
-Use an existing Ollama server with local weights. Select an exact tag from the list. An empty list means inference is unavailable. AETHER never pulls a model or starts a service. The following examples assume the historical tag is installed.
+Only the model commands and inference paths need an existing Ollama server with local weights. Select an exact tag from the list. An empty list means inference is unavailable. AETHER never pulls a model or starts a service. The following examples assume the historical tag is installed.
 
 ```powershell
 $model = 'llama3.2:3b'
@@ -61,9 +71,52 @@ if ($LASTEXITCODE) { throw 'Inspect the smoke failure before continuing' }
 
 Ordinary inference writes text to stdout and metrics to stderr. JSON combines settings, backend details and the request record. The benchmark prints its plan to stderr and the successful run directory to stdout. A failed request gives a nonzero exit even with continuation enabled. Inspect the directory printed in the plan.
 
+## Route and run a task
+
+After building, try these commands even with Ollama stopped.
+
+```powershell
+& $a route 'Compute the median of [4, 8, 12]'
+& $a plan 'Calculate the mean of [1, 2, 3] and explain it'
+& $a run --deterministic-only 'Calculate (25 + 5) / 3'
+& $a run --json --trace 'Calculate 17 * 4'
+& $a run --input fixtures/tasks/example.json
+& $a run --deterministic-only 'Extract pairs from rack=N4;item=007'
+& $a bench --experiment routing
+& $a bench --experiment overhead
+& $a bench --experiment selective-inference --dry-run
+```
+
+`route` reports the rule and policy. `plan` also validates the graph. Neither executes it. `run` executes a supported request, asks for clarification through a diagnostic, rejects invalid input or calls the model. Use `--deterministic-only` to forbid fallback. Free-form word problems, explanations and code-writing requests generally need inference. Use `infer` to bypass routing.
+
+For a hybrid request, `run` computes the result first and asks the model to explain the evidence. The model cannot replace the result. Check the exit code before consuming partial output. With `--trace`, diagnostics go to stderr unless `--json` is also set. The trace omits prompt and result values. See [grammar and limits](docs/architecture.md#task-execution) and [comparison methods](docs/benchmarking.md#selective-inference).
+
+## Streaming and execution limits
+
+```powershell
+& $a infer --stream --threads 4 --max-tokens 128 --deadline-seconds 30 'Explain attention.'
+& $a infer --execution-profile interactive --jsonl 'Explain cosine similarity.'
+& $a bench --profile smoke --stream --memory-policy reject
+& $a bench --experiment streaming --dry-run
+& $a bench --experiment threads --dry-run
+& $a bench --experiment output-budget --dry-run
+```
+
+Remove `--dry-run` to execute one plan. Streaming writes flushed answer fragments to stdout. Use `--stream --jsonl` for ordered events with a terminal state and timing information. Concatenate only `content_delta.content` values. Check the exit code and terminal state before using an answer. Ctrl+C interrupts the client. Output already displayed can be incomplete. Keep `--json` for non-streaming inference.
+
+Experimental execution profiles apply to single inference and configuration inspection. Each enables streaming and allows one call. Benchmark profiles remain separate.
+
+| Execution profile | Context | Output ceiling | Request seconds |
+|---|---:|---:|---:|
+| interactive | 2048 | 128 | 60 |
+| balanced | 2048 | 256 | 120 |
+| extended | 4096 | 512 | 180 |
+
+Use `--max-calls`, `--session-tokens` and `--session-seconds` to bound a session including warm-ups. The default admission policy observes memory. Choose `--memory-policy warn` or `reject` for diagnostics or enforcement. See [execution semantics](docs/architecture.md#execution-limits) and [controlled comparisons](docs/benchmarking.md#controlled-comparisons).
+
 ## Settings
 
-[Built-in defaults](configs/default.toml) are compiled in. Pass a partial TOML file with `--config`. Each field accepts an environment override named `AETHER_SECTION_FIELD`, then a CLI override. Use `--set section.field=value` for fields without a dedicated flag. Unset thread count and keep-alive delegate to Ollama. Smoke uses one measured repetition unless explicitly overridden, including by a file. `config show` displays general defaults. Check the benchmark plan for the actual profile counts and budget.
+[Built-in defaults](configs/default.toml) are compiled in. A selected execution profile overlays these defaults before all other overrides. Pass a partial TOML file with `--config`. Each field accepts an environment override named `AETHER_SECTION_FIELD`, then a CLI override. Use `--set section.field=value` for fields without a dedicated flag. Unset thread count and keep-alive delegate to Ollama. Smoke uses one measured repetition unless explicitly overridden, including by a file. `config show` displays general defaults. Check the benchmark plan for the actual profile counts and budget.
 
 ```powershell
 & $a config show --config configs/benchmark.toml --threads 4
@@ -71,7 +124,7 @@ Ordinary inference writes text to stdout and metrics to stderr. JSON combines se
 & $a bench --workload fixtures/workloads/baseline.json --runs 1 --warmups 1 --output benchmarks/results
 ```
 
-The runtime requires only the binary and local Ollama. Built-in fixtures work offline. No Python, Docker, external inference service, administrator or GPU is required. The client accepts canonical HTTP loopback IPs with a port, disables proxies and redirects, rejects remote model indicators and requests zero GPU layers. Use a trusted local server with local-only weights. The client cannot attest to server internals or independently prove device use.
+The deterministic path requires only the binary. Built-in fixtures work offline. No Python, Docker, external inference service, administrator or GPU is required. The client accepts canonical HTTP loopback IPs with a port, disables proxies and redirects, rejects remote model indicators and requests zero GPU layers. Use a trusted local server with local-only weights. The client cannot attest to server internals or independently prove device use.
 
 ## Validation and interpretation
 
@@ -92,7 +145,7 @@ try { cargo test --release -p aether-cli --test local real_local_chat -- --ignor
 finally { Remove-Item Env:AETHER_REAL, Env:AETHER_INFERENCE_MODEL }
 ```
 
-Read `summary.md` first, then inspect raw records for failures, residency, token counts and sample coverage. Generated text, custom prompts, paths and backend errors are private local data. Review before sharing. A successful request can still give a wrong answer. Timings exclude discovery and resource setup. No first-token latency is available.
+Start with `summary.json` and inspect raw records for failures, residency, token counts and sample coverage. Generated text, custom prompts, paths and backend errors are private local data. Review before sharing. A successful request can still give a wrong answer. Only streaming measurements provide a first-visible-content proxy.
 
 See [architecture](docs/architecture.md), [experimental methodology](docs/benchmarking.md) and the [artifact guide](benchmarks/README.md).
 

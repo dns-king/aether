@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 #[derive(Serialize, Debug)]
-struct Stats {
+pub(crate) struct Stats {
     n: usize,
     min: f64,
     max: f64,
@@ -15,7 +15,7 @@ struct Stats {
     p95: f64,
     unstable_tail: bool,
 }
-fn describe(mut x: Vec<f64>) -> Option<Stats> {
+pub(crate) fn describe(mut x: Vec<f64>) -> Option<Stats> {
     if x.is_empty() {
         return None;
     }

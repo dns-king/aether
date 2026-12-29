@@ -2,8 +2,9 @@ use crate::{
     Plan, report,
     statistics::{Counts, Group},
 };
-use aether_core::Config;
+use aether_core::{Config, Policy};
 use aether_inference::{Backend, DigestConflict, Metadata, Request, Residency, Response};
+use aether_inference::{Cancellation, Consumer, Execution, InferenceEngine, State};
 use aether_telemetry::{self as telemetry, Metrics, Resources, Sample};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
@@ -16,12 +17,12 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     process::Command,
-    time::Instant,
 };
 use uuid::Uuid;
 
 #[derive(Serialize)]
 pub struct Record {
+    pub execution: Execution,
     pub request_id: String,
     pub started_utc: DateTime<Utc>,
     pub finished_utc: DateTime<Utc>,
@@ -39,18 +40,53 @@ pub fn measure(
     q: &Request<'_>,
     sink: impl FnMut(&Sample) -> Result<()> + Send,
 ) -> Result<Record> {
-    let before = b.residency();
-    if let Some(conflict) = before.digest_conflict {
-        return Err(conflict.into());
-    }
-    let ((started_utc, finished_utc, attempt_seconds, result), resources) =
-        telemetry::monitored(c, sink, || {
-            let start = Instant::now();
+    measure_controlled(c, b, q, Cancellation::default(), &mut |_| Ok(()), sink)
+}
+pub fn measure_controlled(
+    c: &Config,
+    b: &mut impl Backend,
+    q: &Request<'_>,
+    cancel: Cancellation,
+    consumer: &mut Consumer<'_>,
+    sink: impl FnMut(&Sample) -> Result<()> + Send,
+) -> Result<Record> {
+    let mut engine = InferenceEngine::new(b, c, 1, u64::from(c.inference.max_output_tokens))?;
+    capture(
+        &mut engine,
+        c,
+        q,
+        c.execution.stream,
+        cancel,
+        consumer,
+        sink,
+    )
+}
+fn capture(
+    engine: &mut InferenceEngine<'_, impl Backend>,
+    c: &Config,
+    q: &Request<'_>,
+    stream: bool,
+    cancel: Cancellation,
+    consumer: &mut Consumer<'_>,
+    sink: impl FnMut(&Sample) -> Result<()> + Send,
+) -> Result<Record> {
+    let ((started_utc, finished_utc, result), resources) =
+        telemetry::monitored_with_snapshot(c, sink, |snapshot| {
             let utc = Utc::now();
-            let result = b.generate(q);
-            (utc, Utc::now(), start.elapsed().as_secs_f64(), result)
+            let result = engine.execute(q, stream, snapshot, cancel, consumer);
+            (utc, Utc::now(), result)
         })?;
-    let after = b.residency();
+    let aether_inference::Outcome {
+        attempt_seconds,
+        before,
+        response,
+        error,
+        after,
+        execution,
+    } = result?;
+    if c.execution.memory_policy != Policy::Observe && !execution.admission.warnings.is_empty() {
+        eprintln!("{}", json!({"admission":execution.admission}));
+    }
     if resources.aether_over_budget || resources.candidate_sum_over_budget {
         eprintln!(
             "Warning: sampled working set exceeds target (AETHER alone: {}, candidate sum has partial attribution)",
@@ -60,23 +96,11 @@ pub fn measure(
     if after.size_vram_bytes.is_some_and(|n| n > 0) {
         eprintln!("Warning: Ollama reports nonzero VRAM despite CPU request");
     }
-    let (response, mut error) = match result {
-        Ok(r) => {
-            let error = (!r.done).then(|| "incomplete generation (done=false)".into());
-            (Some(r), error)
-        }
-        Err(e) => (None, Some(format!("{e:#}"))),
-    };
-    if let Some(conflict) = &after.digest_conflict {
-        error = Some(match error {
-            Some(reason) => format!("{reason}. {conflict}"),
-            None => conflict.to_string(),
-        });
-    }
     let metrics = response
         .as_ref()
         .map(|r| Metrics::new(&r.timings, r.client_wall_ns));
     Ok(Record {
+        execution,
         request_id: q.id.clone(),
         started_utc,
         finished_utc,
@@ -90,7 +114,7 @@ pub fn measure(
     })
 }
 
-fn git(args: &[&str]) -> Option<String> {
+pub(crate) fn git(args: &[&str]) -> Option<String> {
     if !Path::new("crates/aether-bench/Cargo.toml").is_file() {
         return None;
     }
@@ -99,19 +123,43 @@ fn git(args: &[&str]) -> Option<String> {
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().into())
 }
-fn fingerprint(v: &impl Serialize) -> Result<String> {
+pub(crate) fn source_hash() -> Option<String> {
+    let files = git(&[
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+        "Cargo.toml",
+        "Cargo.lock",
+        "apps",
+        "configs",
+        "fixtures",
+        "crates",
+    ])?;
+    let mut hash = Sha256::new();
+    let mut names: Vec<_> = files.lines().collect();
+    names.sort_unstable();
+    for name in names {
+        hash.update(name.as_bytes());
+        hash.update([0]);
+        hash.update(Sha256::digest(fs::read(name).ok()?));
+    }
+    Some(format!("{:x}", hash.finalize()))
+}
+pub(crate) fn fingerprint(v: &impl Serialize) -> Result<String> {
     Ok(format!(
         "{:x}",
         Sha256::digest(serde_json::to_vec_pretty(v)?)
     ))
 }
-fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
+pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;
     fs::rename(tmp, path)?;
     Ok(())
 }
-fn line(out: &mut impl Write, v: &impl Serialize) -> Result<()> {
+pub(crate) fn line(out: &mut impl Write, v: &impl Serialize) -> Result<()> {
     let mut bytes = serde_json::to_vec(v)?;
     bytes.push(b'\n');
     out.write_all(&bytes)?;
@@ -119,21 +167,56 @@ fn line(out: &mut impl Write, v: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
-pub fn run(c: &Config, backend: &mut impl Backend, meta: &Metadata, p: &Plan) -> Result<PathBuf> {
-    run_with_samples(c, backend, meta, p, File::create_new)
+pub(crate) fn journal(engine: &mut InferenceEngine<'_, impl Backend>, dir: &Path) -> Result<()> {
+    let mut file = File::create_new(dir.join("admissions.jsonl"))?;
+    let mut sequence = 0u64;
+    engine.set_admission_sink(move |id, before, admission, state| {
+        line(&mut file, &json!({"sequence":sequence,"request_id":id,"before":before,"admission":admission,"state":state})).context("admission journal write failed")?;
+        sequence += 1;
+        Ok(())
+    });
+    Ok(())
 }
 
+pub fn run(c: &Config, backend: &mut impl Backend, meta: &Metadata, p: &Plan) -> Result<PathBuf> {
+    run_controlled(c, backend, meta, p, Cancellation::default())
+}
+pub fn run_controlled(
+    c: &Config,
+    backend: &mut impl Backend,
+    meta: &Metadata,
+    p: &Plan,
+    cancel: Cancellation,
+) -> Result<PathBuf> {
+    run_session(c, backend, meta, p, cancel, File::create_new)
+}
+
+#[cfg(test)]
 fn run_with_samples<W: Write + Send>(
     c: &Config,
     backend: &mut impl Backend,
     meta: &Metadata,
     p: &Plan,
+    open: impl FnOnce(PathBuf) -> std::io::Result<W>,
+) -> Result<PathBuf> {
+    run_session(c, backend, meta, p, Cancellation::default(), open)
+}
+fn run_session<W: Write + Send>(
+    c: &Config,
+    backend: &mut impl Backend,
+    meta: &Metadata,
+    p: &Plan,
+    cancel: Cancellation,
     open_samples: impl FnOnce(PathBuf) -> std::io::Result<W>,
 ) -> Result<PathBuf> {
     c.validate()?;
     anyhow::ensure!(
         meta.model.name == c.inference.model,
         "model differs from plan"
+    );
+    anyhow::ensure!(
+        p.experiment.is_none() || meta.model.digest.is_some(),
+        "experiment requires model digest"
     );
     let start = Utc::now();
     let id = Uuid::new_v4().to_string();
@@ -155,7 +238,9 @@ fn run_with_samples<W: Write + Send>(
     let env = telemetry::environment(meta.version.clone());
     let config_hash = fingerprint(c)?;
     let mut manifest = json!({
-        "schema_version": 1,
+        "schema_version": 3,"experiment":p.experiment,"steps":p.steps,
+        "source_sha256":source_hash(),"executable_sha256":format!("{:x}",Sha256::digest(fs::read(std::env::current_exe()?)?)),
+        "limitations":["sampled partial attribution","thread count requested only","cache and order effects possible","small samples"],
         "run_id": id,
         "start_utc": start,
         "end_utc": null,
@@ -190,28 +275,47 @@ fn run_with_samples<W: Write + Send>(
     let mut backend_peak = None;
     let mut combined_peak = None;
     let mut stop_reason = None;
+    let mut engine =
+        InferenceEngine::new(backend, c, p.order.len() as u64, p.max_generation_budget)?;
+    let mut comparison = crate::comparison::Comparison::default();
+    journal(&mut engine, &dir)?;
     for (seq, &index) in p.order.iter().enumerate() {
         let task = &p.tasks[index];
-        let warmup = seq < p.warmups;
+        let step = &p.steps[seq];
+        let warmup = step.warmup;
         let mut q = Request::new(&c.inference, &task.prompt, task.system.as_deref());
-        q.settings.max_output_tokens = task.max_tokens;
+        q.settings.max_output_tokens = step.limit;
+        q.settings.num_thread = step.threads;
         manifest["pending"] = json!({"sequence":seq,"request_id":q.id});
         write_json(&path, &manifest)?;
-        let record = match measure(c, backend, &q, |s| {
-            line(&mut samples, &json!({"request_id":q.id,"sample":s}))
-        }) {
+        let record = match capture(
+            &mut engine,
+            c,
+            &q,
+            step.stream,
+            cancel.clone(),
+            &mut |_| Ok(()),
+            |s| line(&mut samples, &json!({"request_id":q.id,"sample":s})),
+        ) {
             Ok(record) => record,
             Err(error) => {
                 // Pre-call failures have a planned sequence but no attempted chat.
                 let conflict = error.downcast_ref::<DigestConflict>();
                 stop_reason = Some(json!({
                     "sequence":seq,"request_id":q.id,"phase":"before",
-                    "kind":if conflict.is_some() {"digest_conflict"} else {"sampling_error"},
+                    "kind":if conflict.is_some() {"digest_conflict"} else if error.to_string()=="admission journal write failed" {"journal_error"} else {"sampling_error"},
                     "digest_conflict":conflict,"detail":format!("{error:#}")
                 }));
                 break;
             }
         };
+        comparison.add(seq, step, &task.id, &record);
+        if !record.execution.attempted {
+            stop_reason = Some(
+                json!({"sequence":seq,"kind":record.execution.state,"detail":record.error,"request_id":q.id}),
+            );
+            break;
+        }
         vram_observed |= record.after.size_vram_bytes.is_some_and(|v| v > 0);
         budget_warning |=
             record.resources.aether_over_budget || record.resources.candidate_sum_over_budget;
@@ -224,7 +328,7 @@ fn run_with_samples<W: Write + Send>(
         let correct = success.and_then(|(r, _)| task.validate(&r.text));
         line(
             &mut requests,
-            &json!({"sequence":seq,"warmup":warmup,"workload":task.id,"category":task.category,"max_tokens":task.max_tokens,"success":ok,"correct":correct,"record":record}),
+            &json!({"sequence":seq,"warmup":warmup,"workload":task.id,"category":task.category,"max_tokens":step.limit,"step":step,"observed_threads":null,"success":ok,"correct":correct,"record":record}),
         )?;
         if warmup {
             warm.add(ok, correct);
@@ -243,7 +347,8 @@ fn run_with_samples<W: Write + Send>(
                 let key = (
                     task.category.clone(),
                     workload,
-                    task.max_tokens,
+                    step.limit,
+                    step.condition.clone(),
                     record.before.state,
                 );
                 groups.entry(key).or_insert_with(Group::default).add(
@@ -270,6 +375,11 @@ fn run_with_samples<W: Write + Send>(
             }));
             break;
         }
+        if matches!(record.execution.state, State::Cancelled | State::TimedOut) {
+            stop_reason =
+                Some(json!({"sequence":seq,"kind":record.execution.state,"detail":record.error}));
+            break;
+        }
         if !ok && !c.benchmark.continue_on_error {
             break;
         }
@@ -284,9 +394,9 @@ fn run_with_samples<W: Write + Send>(
     };
     let groups: Vec<Value> = groups
         .into_iter()
-        .map(|((category, workload, limit, state), group)| {
+        .map(|((category, workload, limit, condition, state), group)| {
             json!({
-                "category": category,
+                "condition":condition,"category": category,
                 "workload": workload,
                 "max_tokens": limit,
                 "residency": state,
@@ -294,7 +404,7 @@ fn run_with_samples<W: Write + Send>(
             })
         })
         .collect();
-    let summary = json!({
+    let summary = json!({"experiment":p.experiment,"planned_warmups":p.warmups,"budget":engine.usage(),"comparison":comparison.summary(),
         "status": status,
         "stop_reason": stop_reason,
         "model_digest": meta.model.digest,

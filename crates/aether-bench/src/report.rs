@@ -12,14 +12,14 @@ fn number(v: &Value) -> String {
 }
 pub fn render(c: &Config, m: &Metadata, e: &Environment, s: &Value) -> Result<String> {
     let mut out = format!(
-        "# Direct local inference\n\nMeasure non-streaming chat cost without agents. Status **{}**.\n\n## Environment\n\n```json\n{}\n```\n\n## Method\n\nSequential CPU requests, context {}, threads {:?} (None means backend default), temperature {}, seed {}. {} warm-up(s) excluded. Cyclic rotation across {} measured repetitions. Sampling enabled {}, interval {} ms.\n\n## Results\n\nMeasured counts and rates\n\n```json\n{}\n```\n\nFailed request indices including warm-ups (zero-based) {}. See local request records for errors.\n\n|Task|Before|Limit|Success / attempted|Mean client s|Median client s|Mean generation tok/s|Aggregate tok/s|\n|---|---|---:|---:|---:|---:|---:|---:|\n",
+        "# Direct local inference\n\nMeasure direct local chat cost. Status **{}**.\n\n## Environment\n\n```json\n{}\n```\n\n## Method\n\nSequential CPU requests, context {}, base threads {:?} (None means backend default), temperature {}, seed {}. {} warm-up(s) excluded. See manifest steps for condition overrides and order across {} measured repetitions. Sampling enabled {}, interval {} ms.\n\n## Results\n\nMeasured counts and rates\n\n```json\n{}\n```\n\nFailed request indices including warm-ups (zero-based) {}. See local request records for errors.\n\n|Condition|Task|Before|Limit|Success / attempted|Mean client s|Median client s|Mean generation tok/s|Aggregate tok/s|\n|---|---|---|---:|---:|---:|---:|---:|---:|\n",
         s["status"].as_str().unwrap_or("unknown"),
         serde_json::to_string_pretty(&serde_json::json!({"environment":e,"backend":m}))?,
         c.inference.context_length,
         c.inference.num_thread,
         c.inference.temperature,
         c.inference.seed,
-        c.benchmark.warmup_runs,
+        s["planned_warmups"],
         c.benchmark.measured_runs,
         c.telemetry.enabled,
         c.telemetry.sampling_interval_ms,
@@ -35,7 +35,8 @@ pub fn render(c: &Config, m: &Metadata, e: &Environment, s: &Value) -> Result<St
         let v = &g["metrics"];
         writeln!(
             out,
-            "|{}|{}|{}|{} / {}|{}|{}|{}|{}|",
+            "|{}|{}|{}|{}|{} / {}|{}|{}|{}|{}|",
+            g["condition"].as_str().unwrap_or("unknown"),
             g["workload"].as_str().unwrap_or("unknown"),
             g["residency"].as_str().unwrap_or("unknown"),
             g["max_tokens"],
@@ -65,7 +66,8 @@ pub fn render(c: &Config, m: &Metadata, e: &Environment, s: &Value) -> Result<St
             "digest_conflict" => {
                 "Model digest conflict. Exclude this run from fixed-model comparisons."
             }
-            _ => "Resource sampling failed. Memory coverage is incomplete.",
+            "sampling_error" => "Resource sampling failed. Memory coverage is incomplete.",
+            _ => "Execution stopped early. Check admissions and remaining allowance.",
         };
         writeln!(
             out,

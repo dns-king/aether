@@ -9,6 +9,8 @@ name = "aether"
 path = "src/main.rs"
 
 [dependencies]
+aether-execution.workspace = true
+ctrlc.workspace = true
 aether-core.workspace = true
 aether-inference.workspace = true
 aether-telemetry.workspace = true

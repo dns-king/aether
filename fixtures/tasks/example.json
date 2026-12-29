@@ -1,0 +1,8 @@
+{
+  "task": {
+    "op": "statistics",
+    "metric": "all",
+    "values": [2, 4, 4, 4, 5, 5, 7, 9]
+  },
+  "contract": "structured_statistics"
+}

@@ -8,11 +8,13 @@ edition = "2024"
 license = "Apache-2.0"
 
 [workspace.dependencies]
+tokio = { version = "1", features = ["rt","time","sync","macros","net"] }
+ctrlc = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
 anyhow = "1"
-reqwest = { version = "0.12.24", default-features = false, features = ["blocking","json"] }
+reqwest = { version = "0.12.24", default-features = false, features = ["json"] }
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 clap = { version = "4", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["clock","serde"] }
@@ -23,3 +25,4 @@ aether-core = { path = "crates/aether-core" }
 aether-inference = { path = "crates/aether-inference" }
 aether-telemetry = { path = "crates/aether-telemetry" }
 aether-bench = { path = "crates/aether-bench" }
+aether-execution = { path = "crates/aether-execution" }

@@ -11,3 +11,4 @@ serde_json.workspace = true
 reqwest.workspace = true
 anyhow.workspace = true
 uuid.workspace = true
+tokio.workspace = true

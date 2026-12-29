@@ -1,10 +1,12 @@
 #![forbid(unsafe_code)]
+mod task;
 use aether_bench::{self as bench, Plan};
 use aether_core::Config;
-use aether_inference::{Backend, Ollama, Request};
+use aether_inference::{Backend, Cancellation, Event, Kind, Ollama, Request};
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::json;
+use std::io::Write;
 use std::{fs, path::PathBuf, process::ExitCode};
 
 #[derive(Parser)]
@@ -16,6 +18,18 @@ use std::{fs, path::PathBuf, process::ExitCode};
 struct Cli {
     #[command(subcommand)]
     command: Action,
+    #[arg(long, global = true)]
+    stream: bool,
+    #[arg(long,global=true,value_parser=["interactive","balanced","extended"])]
+    execution_profile: Option<String>,
+    #[arg(long,global=true,value_parser=["observe","warn","reject"])]
+    memory_policy: Option<String>,
+    #[arg(long, global = true)]
+    session_tokens: Option<u64>,
+    #[arg(long, global = true)]
+    max_calls: Option<u32>,
+    #[arg(long, global = true)]
+    session_seconds: Option<u64>,
     /// Partial TOML file, overridden by AETHER_SECTION_FIELD and flags
     #[arg(long, global = true)]
     config: Option<PathBuf>,
@@ -35,7 +49,7 @@ struct Cli {
     #[arg(long, global = true)]
     temperature: Option<f64>,
     /// HTTP timeout in seconds
-    #[arg(long, global = true)]
+    #[arg(long, global = true, visible_alias = "deadline-seconds")]
     timeout: Option<u64>,
     /// HTTP origin with a literal loopback IP and explicit port
     #[arg(long, global = true)]
@@ -48,6 +62,12 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Route and execute one bounded request
+    Run(task::Args),
+    /// Classify a request without executing it
+    Route(task::Args),
+    /// Show a validated execution plan without executing it
+    Plan(task::Args),
     /// Check configuration, local hardware, output and model availability
     Doctor,
     /// Show effective configuration and override sources
@@ -60,16 +80,22 @@ enum Action {
         #[command(subcommand)]
         action: List,
     },
-    /// Submit a single non-streaming chat request
+    /// Submit a single chat request
     Infer {
         prompt: String,
         #[arg(long)]
         system: Option<String>,
         #[arg(long)]
         json: bool,
+        #[arg(long, conflicts_with = "json")]
+        jsonl: bool,
     },
     /// Run one sequential condition (smoke by default)
     Bench {
+        #[arg(long,value_parser=["streaming","threads","output-budget","routing","overhead","selective-inference"], conflicts_with_all=["profile","workload","runs","warmups"])]
+        experiment: Option<String>,
+        #[arg(long)]
+        dry_run: bool,
         #[arg(long, value_enum, conflicts_with = "workload")]
         profile: Option<Profile>,
         /// JSON array of workload definitions, using baseline repetition defaults
@@ -110,6 +136,13 @@ fn execute(cli: Cli) -> Result<()> {
             }
         };
     }
+    if cli.stream {
+        flags.push(("execution.stream", "true".into()));
+    }
+    flag!(cli.memory_policy, "execution.memory_policy");
+    flag!(cli.max_calls, "execution.max_calls");
+    flag!(cli.session_tokens, "execution.session_tokens");
+    flag!(cli.session_seconds, "execution.session_seconds");
     flag!(cli.model, "inference.model");
     flag!(cli.context, "inference.context_length");
     flag!(cli.max_tokens, "inference.max_output_tokens");
@@ -128,9 +161,17 @@ fn execute(cli: Cli) -> Result<()> {
         workload,
         runs,
         warmups,
+        experiment,
+        ..
     } = &cli.command
     {
-        smoke = workload.is_none() && matches!(profile, None | Some(Profile::Smoke));
+        ensure!(
+            cli.execution_profile.is_none(),
+            "execution profiles are for infer and config only"
+        );
+        smoke = experiment.is_none()
+            && workload.is_none()
+            && matches!(profile, None | Some(Profile::Smoke));
         flag!(runs, "benchmark.measured_runs");
         flag!(warmups, "benchmark.warmup_runs");
     }
@@ -144,7 +185,19 @@ fn execute(cli: Cli) -> Result<()> {
         );
         flags.push((key, value.into()));
     }
-    let (c, origins) = Config::load(file.as_deref(), |k| std::env::var(k).ok(), &flags, smoke)?;
+    let (mut c, origins) = Config::load_profile(
+        file.as_deref(),
+        |k| std::env::var(k).ok(),
+        &flags,
+        smoke,
+        cli.execution_profile.as_deref(),
+    )?;
+    if matches!(&cli.command,Action::Bench{experiment:Some(n),..} if n=="output-budget")
+        && !origins.contains_key("inference.max_output_tokens")
+    {
+        c.inference.max_output_tokens = 256;
+        c.validate()?;
+    }
     for (k, _) in flags {
         ensure!(origins.contains_key(k), "unknown CLI setting {k}");
     }
@@ -157,9 +210,46 @@ fn execute(cli: Cli) -> Result<()> {
         );
         return Ok(());
     }
+    let cancel = Cancellation::default();
+    if matches!(
+        cli.command,
+        Action::Infer { .. } | Action::Bench { .. } | Action::Run(_)
+    ) {
+        let handle = cancel.clone();
+        ctrlc::set_handler(move || handle.cancel())?;
+    }
+    match cli.command {
+        Action::Run(args) => return task::handle(args, task::Mode::Run, &c, cancel),
+        Action::Route(args) => return task::handle(args, task::Mode::Route, &c, cancel),
+        Action::Plan(args) => return task::handle(args, task::Mode::Plan, &c, cancel),
+        _ => (),
+    }
+    if let Action::Bench {
+        experiment: Some(name),
+        dry_run,
+        ..
+    } = &cli.command
+        && matches!(
+            name.as_str(),
+            "routing" | "overhead" | "selective-inference"
+        )
+    {
+        ensure!(
+            *dry_run || !cfg!(debug_assertions),
+            "use a release build for measurements"
+        );
+        if *dry_run {
+            println!("{}", bench::research::describe(&c, name)?);
+        } else {
+            println!("{}", bench::research::run(&c, name, cancel)?.display());
+        }
+        return Ok(());
+    }
     let mut backend = Ollama::new(&c)?;
     match cli.command {
-        Action::Config { .. } => unreachable!(),
+        Action::Run(_) | Action::Route(_) | Action::Plan(_) | Action::Config { .. } => {
+            unreachable!()
+        }
         Action::Doctor => {
             println!(
                 "Configuration valid. CPU requested, num_gpu=0, concurrency=1. Execution device unverified."
@@ -198,22 +288,78 @@ fn execute(cli: Cli) -> Result<()> {
             prompt,
             system,
             json,
+            jsonl,
         } => {
-            let meta = backend.backend_metadata()?;
+            ensure!(
+                !json || !c.execution.stream,
+                "--json is incompatible with streaming"
+            );
+            ensure!(!jsonl || c.execution.stream, "--jsonl requires streaming");
             let q = Request::new(&c.inference, &prompt, system.as_deref());
-            let record = bench::measure(&c, &mut backend, &q, |_| Ok(()))?;
+            let start = std::time::Instant::now();
+            let mut out = std::io::stdout().lock();
+            let mut consumer = |e: Event<'_>| -> Result<()> {
+                if jsonl {
+                    writeln!(out, "{}", serde_json::to_string(&e)?)?;
+                } else if let Kind::ContentDelta { content } = e.kind {
+                    write!(out, "{content}")?;
+                }
+                out.flush()?;
+                Ok(())
+            };
+            let meta = match backend.backend_metadata() {
+                Ok(meta) => meta,
+                Err(err) if jsonl => {
+                    use aether_inference::{Latency, State, Usage};
+                    let budget = Usage {
+                        remaining_calls: u64::from(c.execution.max_calls.unwrap_or(1)),
+                        remaining_tokens: c
+                            .execution
+                            .session_tokens
+                            .unwrap_or(c.inference.max_output_tokens.into()),
+                        ..Usage::default()
+                    };
+                    consumer(Event {
+                        request_id: &q.id,
+                        sequence: 0,
+                        elapsed_ns: 0,
+                        kind: Kind::RequestStarted,
+                    })?;
+                    consumer(Event {
+                        request_id: &q.id,
+                        sequence: 1,
+                        elapsed_ns: start.elapsed().as_nanos().try_into().unwrap_or(u64::MAX),
+                        kind: Kind::Terminal {
+                            state: State::Failed,
+                            error: Some(&err.to_string()),
+                            latency: &Latency::default(),
+                            timings: None,
+                            done_reason: None,
+                            budget: &budget,
+                        },
+                    })?;
+                    return Err(err);
+                }
+                Err(err) => return Err(err),
+            };
+            let record =
+                bench::measure_controlled(&c, &mut backend, &q, cancel, &mut consumer, |_| Ok(()))?;
             if json {
-                println!(
+                writeln!(
+                    out,
                     "{}",
                     json!({"backend":meta,"settings":c.inference,"record":record})
-                );
-            } else if record.after.digest_conflict.is_none()
-                && let Some(r) = &record.response
-            {
-                println!("{}", r.text);
+                )?;
+            } else if !jsonl {
+                if !c.execution.stream
+                    && record.after.digest_conflict.is_none()
+                    && let Some(r) = &record.response
+                {
+                    writeln!(out, "{}", r.text)?;
+                }
                 eprintln!(
                     "\nPerformance\n{}",
-                    serde_json::to_string_pretty(&record.metrics)?
+                    json!({"metrics":record.metrics,"state":record.execution.state,"latency":record.execution.latency})
                 );
             }
             if let Some(e) = record.error {
@@ -224,10 +370,14 @@ fn execute(cli: Cli) -> Result<()> {
             }
         }
         Action::Bench {
-            profile, workload, ..
+            profile,
+            workload,
+            experiment,
+            dry_run,
+            ..
         } => {
             ensure!(
-                !cfg!(debug_assertions),
+                dry_run || !cfg!(debug_assertions),
                 "use cargo run --release for benchmarks"
             );
             let input = workload.map(fs::read_to_string).transpose()?;
@@ -239,7 +389,14 @@ fn execute(cli: Cli) -> Result<()> {
                     } else {
                         bench::BASELINE
                     });
-            let p = Plan::new(&c, source, smoke)?;
+            let p = match experiment {
+                Some(name) => Plan::experiment(&c, &name)?,
+                None => Plan::new(&c, source, smoke)?,
+            };
+            if dry_run {
+                println!("{}", p.describe(&c));
+                return Ok(());
+            }
             let meta = backend.backend_metadata()?;
             if c.telemetry.structured_logging {
                 eprintln!(
@@ -247,7 +404,7 @@ fn execute(cli: Cli) -> Result<()> {
                     json!({"event":"benchmark_start","model":meta.model.name,"requests":p.request_count()})
                 );
             }
-            let dir = bench::run(&c, &mut backend, &meta, &p)?;
+            let dir = bench::run_controlled(&c, &mut backend, &meta, &p, cancel)?;
             println!("{}", dir.display());
         }
     }

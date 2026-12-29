@@ -75,6 +75,16 @@ impl Mock {
                         .push(serde_json::from_slice(&data).unwrap());
                 }
                 let body = respond(&path, n);
+                if body == "stall_body" {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: 4096\r\nConnection: close\r\n\r\n{}",
+                        delta("prefix")
+                    );
+                    let mut buf = [0; 1];
+                    let _ = stream.read(&mut buf);
+                    continue;
+                }
                 let status = if body == "redirect" {
                     "302 Found\r\nLocation: /api/tags"
                 } else if body.contains("load failed") {
@@ -206,9 +216,16 @@ fn audit_incremental_artifacts() {
             .unwrap()
             .path();
         assert_eq!(lines(&dir, "requests.jsonl").len(), n);
+        let decisions = lines(&dir, "admissions.jsonl");
+        assert_eq!(decisions.len(), n + 1);
+        assert_eq!(decisions[n]["state"], "admitted");
+        assert_eq!(
+            decisions[n]["request_id"],
+            read(&dir, "manifest.json")["pending"]["request_id"]
+        );
         assert_eq!(read(&dir, "manifest.json")["pending"]["sequence"], n);
         match n {
-            0 => response("warmup", 900, 1),
+            0 => response("warmup", 5, 1),
             1 => response("227", 10, 1),
             2 => response("partial", 100, 1).replace("\"done\":true", "\"done\":false"),
             3 => response("wrong", 12, 3),
@@ -674,4 +691,680 @@ fn completed_call_survives_final_sample_failure() {
             .unwrap()
             .contains("sample write failed")
     );
+}
+
+use aether_inference::{Cancellation, InferenceEngine, Kind, Snapshot, State};
+fn delta(s: &str) -> String {
+    format!(
+        "{}\r\n",
+        json!({"model":"llama3.2:3b","message":{"role":"assistant","content":s,"thinking":"hidden"},"done":false})
+    )
+}
+#[test]
+fn streaming_output_modes() {
+    let m = Mock::new(|_| {
+        format!(
+            "{}\n{}{}{}",
+            delta(""),
+            delta("é"),
+            delta("🥝"),
+            response("", 9, 1)
+        )
+    });
+    let run = |flags: &[&str]| {
+        isolated_cli()
+            .args(["infer", "--base-url", &m.config.inference.base_url, "hi"])
+            .args(flags)
+            .output()
+            .unwrap()
+    };
+    for args in [
+        &["--jsonl"][..],
+        &["--stream", "--json"],
+        &["--json", "--jsonl"],
+    ] {
+        assert!(!run(args).status.success());
+    }
+    let out = run(&["--execution-profile", "interactive"]);
+    assert!(out.status.success());
+    assert_eq!(out.stdout, "é🥝".as_bytes());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Performance"));
+    let out = run(&["--stream", "--jsonl", "--threads", "4"]);
+    assert!(out.status.success());
+    let events: Vec<Value> = std::str::from_utf8(&out.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(events.len(), 5);
+    for (i, e) in events.iter().enumerate() {
+        assert_eq!(e["sequence"], i);
+        assert_eq!(e["request_id"], events[0]["request_id"]);
+        assert!(!e.to_string().contains("hidden"));
+        if i > 0 {
+            assert!(e["elapsed_ns"].as_u64() >= events[i - 1]["elapsed_ns"].as_u64());
+        }
+    }
+    assert_eq!(events[2]["content"], "é");
+    assert_eq!(events[3]["content"], "🥝");
+    let end = &events[4];
+    assert_eq!(end["state"], "completed");
+    assert_eq!(end["timings"]["eval_count"], 9);
+    let timing = &end["latency"];
+    assert_eq!(timing["content_events"], 2);
+    let times = [
+        "first_data_ns",
+        "first_record_ns",
+        "first_visible_ns",
+        "last_visible_ns",
+        "terminal_ns",
+        "processing_ns",
+    ]
+    .map(|k| timing[k].as_u64().unwrap());
+    assert!(times.is_sorted());
+    let requests = m.requests.lock().unwrap();
+    assert_eq!(requests[1]["stream"], true);
+    assert_eq!(requests[1]["options"]["num_thread"], 4);
+}
+
+#[test]
+fn protocol_failures_and_partial_output() {
+    for tail in [
+        "",
+        "{",
+        r#"{"error":"oops"}"#,
+        r#"{"model":"other","done":true}"#,
+        r#"{"model":"llama3.2:3b","done":true,"remote_host":"remote"}"#,
+    ] {
+        let m = Mock::new(move |_| delta("partial") + tail);
+        let mut b = m.backend();
+        b.backend_metadata().unwrap();
+        let mut engine = InferenceEngine::new(&mut b, &m.config, 1, 128).unwrap();
+        let q = Request::new(&m.config.inference, "test", None);
+        let mut terminals = 0;
+        let r = engine
+            .execute(
+                &q,
+                true,
+                Snapshot::default(),
+                Cancellation::default(),
+                &mut |e| {
+                    terminals += usize::from(matches!(e.kind, Kind::Terminal { .. }));
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(r.execution.state, State::Failed);
+        assert_eq!(terminals, 1);
+        assert_eq!(r.execution.partial_text.as_deref(), Some("partial"));
+        assert_eq!(engine.usage().remaining_tokens, 0);
+    }
+}
+#[test]
+fn session_limits_and_empty_stream() {
+    let m = Mock::new(|i| match i {
+        0 => response("ok", 10, 1),
+        1 => delta("") + r#"{"model":"llama3.2:3b","done":true}"#,
+        _ => response("limit", 2, 1)
+            .replace("\"done\":true", "\"done\":true,\"done_reason\":\"length\""),
+    });
+    let mut b = m.backend();
+    b.backend_metadata().unwrap();
+    let mut engine = InferenceEngine::new(&mut b, &m.config, 3, 140).unwrap();
+    let mut q = Request::new(&m.config.inference, "test", None);
+    let mut run = |n| {
+        q.settings.max_output_tokens = n;
+        engine
+            .execute(
+                &q,
+                true,
+                Snapshot::default(),
+                Cancellation::default(),
+                &mut |_| Ok(()),
+            )
+            .unwrap()
+            .execution
+    };
+    assert_eq!(run(128).budget.remaining_tokens, 130);
+    let second = run(128);
+    assert_eq!(second.latency.first_visible_ns, None);
+    assert_eq!(second.latency.content_events, Some(0));
+    assert_eq!(second.budget.unknown_usage_calls, 1);
+    assert_eq!(run(3).state, State::Rejected);
+    assert_eq!(run(2).state, State::Truncated);
+    let usage = run(1).budget;
+    assert_eq!(
+        (
+            usage.remaining_tokens,
+            usage.remaining_calls,
+            usage.reported_tokens,
+            usage.rejected
+        ),
+        (0, 0, 12, 2)
+    );
+}
+#[test]
+fn active_cancel_and_reuse() {
+    let m = Mock::new(|_| delta("start") + &delta("extra") + &response("", 2, 1));
+    let mut b = m.backend();
+    b.backend_metadata().unwrap();
+    let mut engine = InferenceEngine::new(&mut b, &m.config, 3, 384).unwrap();
+    let q = Request::new(&m.config.inference, "test", None);
+    let pre = Cancellation::default();
+    pre.cancel();
+    assert!(
+        !engine
+            .execute(&q, true, Snapshot::default(), pre, &mut |_| Ok(()))
+            .unwrap()
+            .execution
+            .attempted
+    );
+    let c = Cancellation::default();
+    let mut events = vec![];
+    let r = engine
+        .execute(&q, true, Snapshot::default(), c.clone(), &mut |e| {
+            if matches!(e.kind, Kind::ContentDelta { .. }) {
+                c.cancel();
+            }
+            events.push(json!(e));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(r.execution.state, State::Cancelled);
+    assert_eq!(r.execution.partial_text.as_deref(), Some("start"));
+    assert_eq!(events.len(), 4);
+    assert_eq!(events[3]["state"], "cancelled");
+    assert_eq!(engine.usage().remaining_tokens, 256);
+    let r = engine
+        .execute(
+            &q,
+            true,
+            Snapshot::default(),
+            Cancellation::default(),
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+    assert_eq!(r.response.unwrap().text, "startextra");
+    assert_eq!(engine.usage().cancelled, 2);
+}
+#[test]
+fn stalled_cancel_and_deadline() {
+    for timeout in [false, true] {
+        let cancel = Cancellation::default();
+        let signal = cancel.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut m = Mock::new(move |_| {
+            if !timeout {
+                signal.cancel();
+            }
+            let _ = rx.recv_timeout(Duration::from_secs(4));
+            response("", 1, 1)
+        });
+        m.config.runtime.request_timeout_seconds = if timeout { 1 } else { 10 };
+        let mut b = m.backend();
+        b.backend_metadata().unwrap();
+        let mut engine = InferenceEngine::new(&mut b, &m.config, 1, 128).unwrap();
+        let q = Request::new(&m.config.inference, "test", None);
+        let r = engine
+            .execute(&q, true, Snapshot::default(), cancel, &mut |_| Ok(()))
+            .unwrap();
+        tx.send(()).unwrap();
+        assert_eq!(
+            r.execution.state,
+            if timeout {
+                State::TimedOut
+            } else {
+                State::Cancelled
+            }
+        );
+        assert_eq!(engine.usage().remaining_tokens, 0);
+        assert_eq!(engine.usage().timed_out, u64::from(timeout));
+    }
+}
+#[test]
+fn experiment_artifacts_and_rejection() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut m = Mock::new(|_| response("ok", 1, 1));
+    m.config.benchmark.output_directory = tmp.path().into();
+    m.config.telemetry.enabled = false;
+    m.config.execution.max_calls = Some(4);
+    let mut b = m.backend();
+    let meta = b.backend_metadata().unwrap();
+    let p = Plan::experiment(&m.config, "streaming").unwrap();
+    assert!(run(&m.config, &mut b, &meta, &p).is_err());
+    let dir = fs::read_dir(tmp.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let s = read(&dir, "summary.json");
+    assert_eq!(s["status"], "incomplete");
+    assert_eq!(s["warmups"]["attempted"], 2);
+    assert_eq!(s["measured"]["attempted"], 2);
+    assert_eq!(s["budget"]["rejected"], 1);
+    assert_eq!(
+        s["comparison"]["resident_pairs"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(lines(&dir, "admissions.jsonl").len(), 5);
+    assert_eq!(lines(&dir, "requests.jsonl").len(), 4);
+    let requests = m.requests.lock().unwrap();
+    assert_eq!(requests[2]["options"], requests[3]["options"]);
+    assert_ne!(requests[2]["stream"], requests[3]["stream"]);
+}
+
+#[test]
+fn broken_consumer_and_overflow() {
+    let mut m = Mock::new(|n| {
+        if n == 0 {
+            delta("abc") + &response("", 3, 1)
+        } else {
+            response("bad", u64::MAX, 1)
+        }
+    });
+    m.config.execution.session_tokens = Some(u64::MAX);
+    let mut b = m.backend();
+    b.backend_metadata().unwrap();
+    let mut engine = InferenceEngine::new(&mut b, &m.config, 3, 384).unwrap();
+    let q = Request::new(&m.config.inference, "test", None);
+    let r = engine
+        .execute(
+            &q,
+            true,
+            Snapshot::default(),
+            Cancellation::default(),
+            &mut |e| {
+                if matches!(e.kind, Kind::ContentDelta { .. }) {
+                    return Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe).into());
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert_eq!(r.execution.state, State::Failed);
+    let r = engine
+        .execute(
+            &q,
+            true,
+            Snapshot::default(),
+            Cancellation::default(),
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+    assert_eq!(r.execution.state, State::Failed);
+    assert_eq!(engine.usage().remaining_tokens, 0);
+    assert_eq!(engine.usage().inconsistent_usage_calls, 1);
+}
+
+#[test]
+fn interrupt_silent_body_after_prefix() {
+    let mut m = Mock::new(|i| {
+        if i == 0 {
+            "stall_body".into()
+        } else {
+            response("again", 2, 1)
+        }
+    });
+    m.config.runtime.request_timeout_seconds = 3;
+    let mut b = m.backend();
+    b.backend_metadata().unwrap();
+    let mut engine = InferenceEngine::new(&mut b, &m.config, 2, 256).unwrap();
+    let q = Request::new(&m.config.inference, "test", None);
+    let c = Cancellation::default();
+    let signal = c.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let worker = thread::spawn(move || {
+        rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        signal.cancel();
+    });
+    let r = engine
+        .execute(&q, true, Snapshot::default(), c, &mut |e| {
+            if matches!(e.kind, Kind::ContentDelta { .. }) {
+                tx.send(())?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    worker.join().unwrap();
+    assert_eq!(r.execution.state, State::Cancelled);
+    assert_eq!(r.execution.partial_text.as_deref(), Some("prefix"));
+    let r = engine
+        .execute(
+            &q,
+            true,
+            Snapshot::default(),
+            Cancellation::default(),
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+    assert_eq!(r.execution.state, State::Completed);
+}
+
+#[test]
+fn task_cli_is_lazy() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    for (cmd, input) in [
+        ("route", "Write a haiku."),
+        ("plan", "Calculate the mean of [1, 2, 3] and explain it"),
+        ("run", "Calculate 6*9"),
+    ] {
+        let output = isolated_cli()
+            .args([cmd, "--base-url", &url, "--json", input])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let body: Value = serde_json::from_slice(&output.stdout).unwrap();
+        if cmd == "run" {
+            assert_eq!(body["output"], 54);
+        }
+    }
+    for args in [
+        &["--deterministic-only", "Write a haiku."][..],
+        &["--session-tokens", "1", "Write a haiku."],
+        &["--set", "graph.max_nodes=1", "Explain photosynthesis."],
+        &[
+            "--set",
+            "graph.max_operations=0",
+            "Compute 6 * 3 and explain it",
+        ],
+    ] {
+        assert!(
+            !isolated_cli()
+                .args(["run", "--base-url", &url])
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    }
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    drop(listener);
+    let out = isolated_cli()
+        .args(["run", "--base-url", &url, "Calculate 1 + 5"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), "6");
+}
+#[test]
+fn task_cli_single_generation() {
+    let m = Mock::new(|_| response("some explanation", 5, 1));
+    for (i, input) in ["Explain a rainbow.", "Calculate 36 / 4 and explain it"]
+        .iter()
+        .enumerate()
+    {
+        let out = isolated_cli()
+            .args([
+                "run",
+                "--base-url",
+                &m.config.inference.base_url,
+                "--trace",
+                "--json",
+                input,
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let body: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(body["trace"]["calls"], 1);
+        assert_eq!(body["trace"]["generated_tokens"], 5);
+        assert_eq!(m.requests.lock().unwrap().len(), i + 1);
+        if i == 1 {
+            assert_eq!(body["output"]["result"], 9);
+            assert_eq!(body["output"]["explanation"], "some explanation");
+        }
+    }
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn selective_persistence_and_limits() {
+    let temp = tempfile::tempdir().unwrap();
+    let m = Mock::new(|_| response("227", 3, 1));
+    let result = isolated_cli()
+        .args([
+            "bench",
+            "--experiment",
+            "selective-inference",
+            "--base-url",
+            &m.config.inference.base_url,
+            "--max-calls",
+            "1",
+            "--output",
+            temp.path().to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    let path = fs::read_dir(temp.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let rows = lines(&path, "requests.jsonl");
+    assert!(rows.len() >= 2);
+    assert_eq!(rows[0]["entry"]["warmup"], true);
+    assert_eq!(read(&path, "manifest.json")["status"], "incomplete");
+    assert_eq!(m.requests.lock().unwrap().len(), 1);
+    assert_eq!(rows.last().unwrap()["observation"]["calls"], 0);
+}
+#[test]
+fn hybrid_unavailable_retains_evidence() {
+    let m = Mock::serve(|_, _| r#"{"error":"no service"}"#.into());
+    let out = isolated_cli()
+        .args([
+            "run",
+            "--json",
+            "--trace",
+            "--base-url",
+            &m.config.inference.base_url,
+            "Evaluate 25*2 and explain it",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["status"], "partial");
+    assert_eq!(v["output"]["result"], 50);
+    assert_eq!(v["trace"]["calls"], 0);
+    assert!(v["output"]["explanation"].is_null());
+    assert!(m.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn oversized_generation_exhausts_implicit_and_explicit_budgets() {
+    for limit in [None, Some(128)] {
+        let mut m = Mock::new(|_| response("warmup", 900, 1));
+        m.config.execution.session_tokens = limit;
+        let mut b = m.backend();
+        b.backend_metadata().unwrap();
+        let mut engine = InferenceEngine::new(&mut b, &m.config, 2, 256).unwrap();
+        for expected in [State::Failed, State::Rejected] {
+            let q = Request::new(&m.config.inference, "test", None);
+            let result = engine
+                .execute(
+                    &q,
+                    false,
+                    Snapshot::default(),
+                    Cancellation::default(),
+                    &mut |_| Ok(()),
+                )
+                .unwrap();
+            assert_eq!(result.execution.state, expected);
+            assert_eq!(engine.usage().remaining_tokens, 0);
+        }
+        assert_eq!(engine.usage().inconsistent_usage_calls, 1);
+        assert_eq!(m.requests.lock().unwrap().len(), 1);
+    }
+}
+#[test]
+fn slow_residency_cannot_complete_after_session_deadline() {
+    for delayed in [0, 1] {
+        let mut m = Mock::serve(move |path, n| match path {
+            "/api/version" => r#"{"version":"mock"}"#.into(),
+            "/api/tags" => r#"{"models":[{"name":"llama3.2:3b","digest":"fixed"}]}"#.into(),
+            "/api/show" => r#"{"details":{}}"#.into(),
+            "/api/chat" => response("ok", 1, 1),
+            "/api/ps" => {
+                if n == delayed {
+                    thread::sleep(Duration::from_millis(1250));
+                }
+                r#"{"models":[]}"#.into()
+            }
+            _ => panic!(),
+        });
+        m.config.execution.session_seconds = Some(1);
+        let mut b = m.backend();
+        b.backend_metadata().unwrap();
+        let mut engine = InferenceEngine::new(&mut b, &m.config, 1, 128).unwrap();
+        let q = Request::new(&m.config.inference, "test", None);
+        let result = engine
+            .execute(
+                &q,
+                false,
+                Snapshot::default(),
+                Cancellation::default(),
+                &mut |_| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(result.execution.state, State::TimedOut);
+        assert_eq!(engine.usage().completed, 0);
+        assert_eq!(m.requests.lock().unwrap().len(), delayed);
+    }
+}
+#[test]
+fn preflight_error_terminates_jsonl() {
+    let m = Mock::serve(|_, _| r#"{"error":"load failed"}"#.into());
+    let out = isolated_cli()
+        .args([
+            "infer",
+            "hello",
+            "--base-url",
+            &m.config.inference.base_url,
+            "--stream",
+            "--jsonl",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let events: Vec<Value> = std::str::from_utf8(&out.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["event"], "request_started");
+    assert_eq!(events[1]["request_id"], events[0]["request_id"]);
+    assert_eq!(events[1]["sequence"], 1);
+    assert_eq!(events[1]["event"], "terminal");
+    assert_eq!(events[1]["state"], "failed");
+    assert_eq!(events[1]["budget"]["attempted"], 0);
+    assert!(m.requests.lock().unwrap().is_empty());
+}
+#[test]
+fn admission_write_failure_prevents_generation() {
+    let m = Mock::new(|_| panic!());
+    let mut b = m.backend();
+    b.backend_metadata().unwrap();
+    let mut engine = InferenceEngine::new(&mut b, &m.config, 1, 128).unwrap();
+    engine.set_admission_sink(|_, _, _, _| Err(std::io::Error::other("disk full").into()));
+    let q = Request::new(&m.config.inference, "test", None);
+    assert!(
+        engine
+            .execute(
+                &q,
+                false,
+                Snapshot::default(),
+                Cancellation::default(),
+                &mut |_| Ok(())
+            )
+            .is_err()
+    );
+    assert_eq!(engine.usage().attempted, 0);
+    assert_eq!(engine.usage().remaining_tokens, 128);
+}
+
+#[test]
+fn scalar_explanations_use_final_result_and_keep_the_token_cap() {
+    let m = Mock::new(|_| response("The median is 17.5.", 9, 1));
+    for (index, (cap, words)) in [(64, 20), (36, 12)].into_iter().enumerate() {
+        let out = isolated_cli()
+            .args([
+                "run",
+                "Compute the median of [13, 22] and explain it",
+                "--base-url",
+                &m.config.inference.base_url,
+                "--max-tokens",
+                &cap.to_string(),
+                "--json",
+                "--trace",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let body: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(body["status"], "completed");
+        assert_eq!(body["trace"]["calls"], 1);
+        assert_eq!(
+            body["output"],
+            json!({"result":17.5,"explanation":"The median is 17.5."})
+        );
+        let requests = m.requests.lock().unwrap();
+        assert_eq!(requests.len(), index + 1);
+        let request = &requests[index];
+        assert_eq!(request["options"]["num_predict"], cap);
+        let prompt = request["messages"][0]["content"].as_str().unwrap();
+        assert!(prompt.contains(&format!("one sentence of at most {words} words")));
+        assert!(prompt.contains("final result"));
+        assert!(prompt.ends_with("Median = 17.5"));
+        assert!(!prompt.contains("[13, 22]"));
+    }
+}
+
+#[test]
+fn length_limited_explanation_preserves_evidence_without_retry() {
+    let m = Mock::new(|_| {
+        response("The mean is", 3, 1)
+            .replace("\"done\":true", "\"done\":true,\"done_reason\":\"length\"")
+    });
+    let out = isolated_cli()
+        .args([
+            "run",
+            "Calculate the mean of [2, 8] and explain it",
+            "--base-url",
+            &m.config.inference.base_url,
+            "--max-tokens",
+            "3",
+            "--json",
+            "--trace",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let body: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(body["status"], "partial");
+    assert_eq!(body["trace"]["inference_state"], "truncated");
+    assert_eq!(body["trace"]["generated_tokens"], 3);
+    assert_eq!(body["output"], json!({"result":5.0,"explanation":null}));
+    assert_eq!(m.requests.lock().unwrap().len(), 1);
 }

@@ -39,7 +39,30 @@ section!(Benchmark {
     output_directory: PathBuf,
     continue_on_error: bool
 });
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Policy {
+    Observe,
+    Warn,
+    Reject,
+}
+section!(Execution {
+    stream: bool, memory_policy: Policy,
+    minimum_available_memory_mib:u64, warning_available_memory_mib:u64,
+    max_calls:Option<u32>, session_tokens:Option<u64>, session_seconds:Option<u64>
+});
+section!(GraphLimits {
+    max_nodes: usize,
+    max_edges: usize,
+    max_depth: usize,
+    max_operations: usize,
+    max_input_bytes: usize,
+    max_intermediate_bytes: usize,
+    continue_independent: bool
+});
 section!(Config {
+    graph: GraphLimits,
+    execution: Execution,
     runtime: Runtime,
     inference: Inference,
     telemetry: Telemetry,
@@ -54,18 +77,53 @@ impl Config {
         cli: &[(&str, String)],
         smoke: bool,
     ) -> Result<(Self, Origins)> {
+        Self::load_profile(file, env, cli, smoke, None)
+    }
+    pub fn load_profile(
+        file: Option<&str>,
+        env: impl Fn(&str) -> Option<String>,
+        cli: &[(&str, String)],
+        smoke: bool,
+        profile: Option<&str>,
+    ) -> Result<(Self, Origins)> {
         let mut table = include_str!("../../../configs/default.toml").parse::<toml::Table>()?;
         let supplied = file.unwrap_or_default().parse::<toml::Table>()?;
         let mut origins = Origins::new();
+        if let Some(name) = profile {
+            let (context, tokens, seconds) = match name {
+                "interactive" => (2048, 128, 60),
+                "balanced" => (2048, 256, 120),
+                "extended" => (4096, 512, 180),
+                _ => anyhow::bail!("unknown execution profile {name}"),
+            };
+            for (section, key, value) in [
+                ("inference", "context_length", toml::Value::from(context)),
+                ("inference", "max_output_tokens", tokens.into()),
+                ("runtime", "request_timeout_seconds", seconds.into()),
+                ("execution", "stream", true.into()),
+                ("execution", "max_calls", 1.into()),
+            ] {
+                table
+                    .get_mut(section)
+                    .unwrap()
+                    .as_table_mut()
+                    .unwrap()
+                    .insert(key.into(), value);
+                origins.insert(format!("{section}.{key}"), name.into());
+            }
+        }
         for key in supplied.keys() {
             ensure!(table.contains_key(key), "unknown section {key}");
         }
         for (section, values) in table.iter_mut() {
             let entries = values.as_table_mut().context("invalid built-in section")?;
-            if section == "inference" {
-                for name in ["num_thread", "keep_alive_seconds"] {
-                    entries.insert(name.into(), 0.into());
-                }
+            let optional: &[&str] = match section.as_str() {
+                "execution" => &["max_calls", "session_seconds", "session_tokens"],
+                "inference" => &["num_thread", "keep_alive_seconds"],
+                _ => &[],
+            };
+            for &name in optional {
+                entries.entry(name).or_insert(0.into());
             }
             let mut overrides = supplied
                 .get(section)
@@ -111,11 +169,9 @@ impl Config {
                 "unknown {section} fields {:?}",
                 overrides.keys().collect::<Vec<_>>()
             );
-            if section == "inference" {
-                for name in ["num_thread", "keep_alive_seconds"] {
-                    if !origins.contains_key(&format!("inference.{name}")) {
-                        entries.remove(name);
-                    }
+            for &name in optional {
+                if !origins.contains_key(&format!("{section}.{name}")) {
+                    entries.remove(name);
                 }
             }
         }
@@ -124,6 +180,29 @@ impl Config {
         Ok((cfg, origins))
     }
     pub fn validate(&self) -> Result<()> {
+        let g = &self.graph;
+        ensure!(
+            (1..=1024).contains(&g.max_nodes)
+                && g.max_edges <= 65536
+                && g.max_depth > 0
+                && g.max_operations <= 1000000
+                && (1..=1048576).contains(&g.max_input_bytes)
+                && (1..=16777216).contains(&g.max_intermediate_bytes),
+            "invalid graph limits"
+        );
+        let e = &self.execution;
+        ensure!(
+            e.minimum_available_memory_mib <= e.warning_available_memory_mib
+                && e.warning_available_memory_mib <= u64::MAX / 1048576,
+            "invalid memory thresholds"
+        );
+        ensure!(
+            e.max_calls != Some(0)
+                && e.session_tokens != Some(0)
+                && e.session_seconds
+                    .is_none_or(|v| (1..=31536000).contains(&v)),
+            "positive session limits required (maximum one year)"
+        );
         let i = &self.inference;
         let r = &self.runtime;
         ensure!(
@@ -229,5 +308,49 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+}
+
+#[test]
+fn profile_layers() {
+    for (name, ctx, limit, t) in [
+        ("interactive", 2048, 128, 60),
+        ("balanced", 2048, 256, 120),
+        ("extended", 4096, 512, 180),
+    ] {
+        let (c, _) = Config::load_profile(None, |_| None, &[], false, Some(name)).unwrap();
+        assert_eq!(
+            (
+                c.inference.context_length,
+                c.inference.max_output_tokens,
+                c.runtime.request_timeout_seconds
+            ),
+            (ctx, limit, t)
+        );
+        assert!(c.execution.stream);
+        assert_eq!(c.execution.max_calls, Some(1));
+    }
+    let (c, _) = Config::load_profile(
+        Some("[inference]\nmax_output_tokens=34\ncontext_length=1000\n[execution]\nstream=false"),
+        |k| match k {
+            "AETHER_INFERENCE_MAX_OUTPUT_TOKENS" => Some("45".into()),
+            "AETHER_EXECUTION_STREAM" => Some("true".into()),
+            _ => None,
+        },
+        &[("inference.max_output_tokens", "50".into())],
+        false,
+        Some("extended"),
+    )
+    .unwrap();
+    assert_eq!(c.inference.context_length, 1000);
+    assert_eq!(c.inference.max_output_tokens, 50);
+    assert!(c.execution.stream);
+    for v in [
+        "session_tokens=0",
+        "max_calls=0",
+        "minimum_available_memory_mib=5000",
+        "warning_available_memory_mib=9223372036854775807",
+    ] {
+        assert!(Config::load(Some(&format!("[execution]\n{v}")), |_| None, &[], false).is_err());
     }
 }

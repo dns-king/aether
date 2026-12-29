@@ -1,0 +1,7 @@
+[
+  {"category":"development","input":"Compute 12 times 8 minus 4.","structured":false,"intent":"arithmetic","allowed":["deterministic"],"answer":92},
+  {"category":"development","input":"Compute the median of [4, 8, 12]","structured":false,"intent":"statistics","allowed":["deterministic"],"answer":8},
+  {"category":"development","input":"Explain a rainbow.","structured":false,"intent":"explanation","allowed":["direct"]},
+  {"category":"development","input":"Compute 123 + 9 and explain it","structured":false,"intent":"hybrid","allowed":["hybrid"]},
+  {"category":"development","input":"Calculate the mean of them","structured":false,"intent":"unknown","allowed":["clarify"]}
+]

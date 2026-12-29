@@ -65,6 +65,9 @@ pub struct Sample {
 pub struct Resources {
     /// A failed sample after generation started must not discard the call's outcome.
     pub sampling_error: Option<String>,
+    pub minimum_available_bytes: Option<u64>,
+    pub mean_system_cpu_percent: Option<f64>,
+    cpu_samples: u64,
     pub sample_count: usize,
     pub initial: Option<Sample>,
     pub final_sample: Option<Sample>,
@@ -79,6 +82,16 @@ pub struct Resources {
 impl Resources {
     fn add(&mut self, s: Sample, budget: u64) {
         self.sample_count += 1;
+        self.minimum_available_bytes = Some(
+            self.minimum_available_bytes
+                .unwrap_or(u64::MAX)
+                .min(s.available_physical_bytes),
+        );
+        if let Some(cpu) = s.system_cpu_percent {
+            self.cpu_samples += 1;
+            let avg = self.mean_system_cpu_percent.get_or_insert(0.);
+            *avg += (f64::from(cpu) - *avg) / self.cpu_samples as f64;
+        }
         self.initial.get_or_insert_with(|| s.clone());
         let mut backend = 0;
         if let Some(p) = &s.aether {
@@ -216,25 +229,42 @@ impl Monitor {
 // Capture the first snapshot synchronously. Dropping the sender wakes the sampler even on unwind.
 pub fn monitored<T>(
     config: &Config,
-    mut sink: impl FnMut(&Sample) -> Result<()> + Send,
+    sink: impl FnMut(&Sample) -> Result<()> + Send,
     call: impl FnOnce() -> T,
 ) -> Result<(T, Resources)> {
+    monitored_with_snapshot(config, sink, |_| call())
+}
+pub fn monitored_with_snapshot<T>(
+    config: &Config,
+    mut sink: impl FnMut(&Sample) -> Result<()> + Send,
+    call: impl FnOnce(aether_inference::Snapshot) -> T,
+) -> Result<(T, Resources)> {
     let mut resources = Resources::default();
-    if !config.telemetry.enabled {
-        return Ok((call(), resources));
-    }
     let mut monitor = Monitor::default();
+    let initial = monitor.sample();
+    let snapshot = aether_inference::Snapshot {
+        available_bytes: Some(initial.available_physical_bytes),
+        working_set_bytes: initial
+            .aether
+            .iter()
+            .chain(initial.ollama_candidates.iter())
+            .map(|p| p.working_set_bytes)
+            .reduce(u64::saturating_add),
+        attribution: initial.backend_attribution,
+    };
+    if !config.telemetry.enabled {
+        return Ok((call(snapshot), resources));
+    }
     let interval = Duration::from_millis(config.telemetry.sampling_interval_ms);
     let budget = u64::from(config.runtime.memory_budget_mib) * 1024 * 1024;
+    sink(&initial).map_err(|e| e.context("initial resource sample failed"))?;
+    resources.add(initial, budget);
     let mut capture = || -> Result<()> {
         let sample = monitor.sample();
         sink(&sample)?;
         resources.add(sample, budget);
         Ok(())
     };
-    // No call has started yet. Fail early if the sample stream is unwritable.
-    capture().map_err(|e| e.context("initial resource sample failed"))?;
-
     let (value, sampling) = thread::scope(|scope| {
         let (stop, rx) = mpsc::channel::<()>();
         let handle = scope.spawn(move || {
@@ -246,7 +276,7 @@ pub fn monitored<T>(
             }
             capture()
         });
-        let result = call();
+        let result = call(snapshot);
         drop(stop);
         let sampling = handle
             .join()

@@ -26,3 +26,19 @@ warmup_runs = 1
 measured_runs = 3
 output_directory = "benchmarks/results"
 continue_on_error = true
+
+[execution]
+stream = false
+memory_policy = "observe"
+minimum_available_memory_mib = 1024
+warning_available_memory_mib = 2048
+# max_calls, session_tokens and session_seconds are optional
+
+[graph]
+max_nodes = 32
+max_edges = 64
+max_depth = 8
+max_operations = 4096
+max_input_bytes = 65536
+max_intermediate_bytes = 1048576
+continue_independent = false

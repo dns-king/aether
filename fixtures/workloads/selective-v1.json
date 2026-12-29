@@ -1,0 +1,9 @@
+[
+  {"id":"expression","category":"arithmetic","prompt":"Evaluate (51 - 3) / 8.","check":{"exact":"6"},"group":"short","version":1,"description":"Natural language arithmetic","max_tokens":64},
+  {"id":"average","category":"statistics","prompt":"Compute the mean of [3, 9, 15].","check":{"exact":"9"},"group":"short","version":1,"description":"Natural language statistics","max_tokens":64},
+  {"id":"parcel","category":"extraction","prompt":"Parcel ref: KX-208. Lane: 77. Return only the parcel ref.","check":{"exact":"KX-208"},"group":"short","version":1,"description":"Natural language extraction","max_tokens":64},
+  {"id":"projection","category":"structured","prompt":"Select lot,ready from {\"lot\":\"P09\",\"ready\":true,\"qty\":27}","check":{"json":{"lot":"P09","ready":true}},"group":"short","version":1,"description":"Natural language structured","max_tokens":64},
+  {"id":"directory","category":"lookup","prompt":"Lookup hub from {\"hub\":\"AX5\",\"hub2\":\"Q61\"}","check":{"exact":"AX5"},"group":"short","version":1,"description":"Natural language lookup","max_tokens":64},
+  {"id":"explain","category":"general","prompt":"Explain why the night sky is dark in one sentence.","check":null,"group":"short","version":1,"description":"Natural language general","max_tokens":64},
+  {"id":"hybrid","category":"hybrid","prompt":"Calculate the mean of [8, 12, 16] and explain it.","check":null,"group":"short","version":1,"description":"Natural language hybrid","max_tokens":64}
+]

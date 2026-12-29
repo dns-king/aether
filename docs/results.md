@@ -160,3 +160,123 @@ Run `b4b5b907-8409-49e0-a24e-262d18c7c884` used non-streaming calls and backend-
 - **Longer answers generally cost more time.** Mean boxes latency rose from 7.010 to 13.888 to 16.006 s as average token counts rose from 64 to 128 to 147. Inventory means were 6.872, 12.660 and 13.877 s for 64, 119 and 124 tokens on average. Ticket stayed at five tokens and record at 39 across all limits. These observed differences do not establish a universal latency penalty for a larger ceiling.
 
 The combined peak was 2392.85 MiB, compared with 2393.34 MiB across 1056 overlapping Windows observations. Minimum sampled available memory was 2428.60 MiB. Independent process samples used Windows working sets during measured calls, with partial time coverage and different sampling instants. Shared pages can count more than once. Background activity, power state, cache state and scheduling were uncontrolled.
+
+## Routing and execution measurements
+
+These are separate local release measurements on the target Windows laptop on 28 December 2026 UTC. They used unpublished changes based on `0faa4b9`. Earlier measurements above remain unchanged. The [experiment descriptions](benchmarking.md#selective-inference) define the workloads, timing boundaries and denominators.
+
+### Routing evaluation
+
+The first evaluation used 77 distinct cases, including 68 text inputs and nine explicit structured tasks. The router fingerprint was frozen before scoring. The input grammar and evaluation cases were authored in the same project. This is an internal test of generalization with a small, purpose-built set.
+
+| Measurement | First evaluation | Regression after parser fix |
+|---|---:|---:|
+| Intent matches | 72/77 | 73/77 |
+| Allowed policy selected | 72/77 | 73/77 |
+| Correct intent and policy for text | 63/68 | 64/68 |
+| Correct intent and policy for structured files | 9/9 | 9/9 |
+| Deterministic precision | 36/36 | 37/37 |
+| Deterministic recall | 36/40 | 37/40 |
+| Deterministic coverage | 46.75% | 48.05% |
+| Incorrect deterministic routes | 0 | 0 |
+| Unnecessary model routes | 2 | 2 |
+| Correct answers on selected deterministic cases | 36/36 | 37/37 |
+| Median routing time | 4.5 µs | 3.7 µs |
+
+The first run sent product wording and an instruction before a labelled tag to inference, requested clarification for “arithmetic mean”, rejected a valid key-value extraction and sent an underspecified choice to inference. The evaluation recorded policy decisions without actually calling a model. Generic extraction had taken precedence over pair extraction. The regression run corrected that rule ordering. Four misses remained in that run. The same cases were reused, so the second column of measurements has no independent held-out status.
+
+Run IDs were `7f23bc31-a4be-4ef0-b9b1-0b4e843d136b` and `7d87da68-6765-4cb8-a4cf-2559601e9767`. Their router SHA-256 prefixes were `6704815ee424` and `5b22b2a9467f`. An independent local audit recomputed the confusion matrix, decision and answer counts, ratios, split separation and timing medians.
+
+### In-process overhead
+
+Run `a30aaf63-4b48-4b9d-9e34-526a7182f88a` used the corrected parser with an unreachable inference endpoint. Each value is the median of 15 batch averages, with 1000 iterations per batch. An independent check recomputed means and medians from the batch durations.
+
+| Operation | Median µs per invocation |
+|---|---:|
+| Arithmetic parsing | 0.248 |
+| Prepared arithmetic evaluation | 0.138 |
+| Statistics | 0.093 |
+| Prepared field extraction | 0.066 |
+| JSON serialization | 0.099 |
+| Prepared lookup | 0.063 |
+| Routing including parsing | 1.367 |
+| Graph construction | 0.134 |
+| Validation and topological sort | 0.728 |
+| Instrumented graph execution after validation | 1.344 |
+| Complete routed arithmetic | 4.423 |
+
+These are separate measurements on small inputs. They overlap and should not be added together. The full routed measurement includes request identification, trace collection and result assembly. It excludes CLI startup, file reads and terminal rendering. Timing differences at this scale depend on timer resolution and batch overhead.
+
+### Direct versus selective inference
+
+On 28 December 2026 UTC the existing non-streaming smoke profile completed 3/3 measured requests with two strict passes. The matched comparison used the resident `llama3.2:3b` Q4_K_M digest from the earlier comparisons, CPU requested, context 2048, temperature 0, seed 42, backend-selected threads and non-streaming generation. Admission required 1024 MiB available and an 8192 MiB working-set target. Each pair used the same original text and output limit. All residency observations reported the model resident with zero VRAM.
+
+The first attempt (`206e695c-8e09-4a74-8236-eb57e2ece261`) stopped after 30 measured rows. A hybrid explanation reached its token limit. The graph correctly retained the computed mean and marked the result partial, but the harness stopped as if inference had failed. That run was preserved and excluded. The harness was changed to record such a result as both partial and length-limited while continuing the comparison. The prompts, generation settings, validators and routing rules stayed fixed.
+
+The complete run (`5fbc9c5f-0d5b-4230-9304-f3abe78288c4`) comprised 57 pairs after one excluded model warm-up. There were three repetitions of 19 prompts. Direct went first in 29 pairs. The additional seven prompts had been seen in the incomplete attempt and are a repeated comparison set. They deliberately exercise supported grammar. The 12 historical prompts remained unchanged.
+
+| Measured quantity | Direct | Selective |
+|---|---:|---:|
+| Attempts per condition | 57 | 57 |
+| Completed without a length stop | 39 | 48 |
+| Length stops, including partial hybrid outputs | 18 | 9 |
+| Infrastructure failures | 0 | 0 |
+| Inference calls | 57 | 36 |
+| Reported generated tokens | 2391 | 1257 |
+| Total end-to-end time | 272.781 s | 145.341 s |
+| Strict passes | 12/45 | 27/45 |
+| Sampled combined working-set peak during generation | 2642.16 MiB | 2641.35 MiB |
+
+For this mix, selective execution avoided **21 calls (36.84%)** and **1134 reported tokens (47.43%)**. Summed wall time fell **46.72%** for a direct-to-selective ratio of **1.88×**. Strict correctness rose from 26.67% to 60.00%, an increase of 33.33 percentage points. Twelve responses per condition were unchecked. The elapsed totals by round were 88.30, 92.55 and 91.93 s for direct and 47.58, 48.45 and 49.31 s for selective.
+
+| Workload set | Calls, direct → selective | Tokens, direct → selective | Total seconds, direct → selective | Strict passes, direct → selective |
+|---|---:|---:|---:|---:|
+| Historical baseline | 36 → 30 | 1119 → 912 | 129.700 → 106.281 | 12/30 → 15/30 |
+| Seven additional prompts | 21 → 6 | 1272 → 345 | 143.081 → 39.060 | 0/15 → 12/15 |
+
+**The baseline alone showed an 18.06% reduction in wall time.** Arithmetic and labelled ticket extraction accounted for the six avoided baseline calls. Boxes, inventory and the two archive lookups still used inference. The additional prompts accounted for 15 of the 21 avoided calls.
+
+| Category | Calls, direct → selective | Tokens, direct → selective | Seconds, direct → selective | Strict passes, direct → selective |
+|---|---:|---:|---:|---:|
+| Arithmetic | 3 → 0 | 186 → 0 | 20.870 → <0.001 | 0/3 → 3/3 |
+| Classification | 3 → 3 | 9 → 9 | 1.267 → 1.256 | 3/3 → 3/3 |
+| Code | 3 → 3 | 123 → 123 | 14.256 → 14.181 | unchecked |
+| Extraction | 6 → 0 | 180 → 0 | 20.630 → <0.001 | 3/6 → 6/6 |
+| Factual | 3 → 3 | 9 → 9 | 1.229 → 1.483 | 3/3 → 3/3 |
+| General | 3 → 3 | 153 → 153 | 17.063 → 17.536 | unchecked |
+| Hybrid | 3 → 3 | 192 → 192 | 21.804 → 21.523 | unchecked |
+| JSON | 6 → 6 | 309 → 309 | 34.439 → 34.336 | 0/6 → 0/6 |
+| Logic | 3 → 3 | 9 → 9 | 1.240 → 1.232 | 3/3 → 3/3 |
+| Lookup | 3 → 0 | 192 → 0 | 21.620 → <0.001 | 0/3 → 3/3 |
+| Math | 6 → 3 | 384 → 192 | 43.396 → 21.972 | 0/6 → 3/6 |
+| Retrieval | 6 → 6 | 138 → 138 | 17.629 → 17.924 | 0/6 → 0/6 |
+| Statistics | 3 → 0 | 192 → 0 | 21.324 → <0.001 | 0/3 → 0/3 |
+| Structured | 3 → 0 | 192 → 0 | 21.849 → <0.001 | 0/3 → 3/3 |
+| Summary | 3 → 3 | 123 → 123 | 14.167 → 13.896 | unchecked |
+
+Of 21 deterministic results, 18 passed strictly. The remaining three returned the numeric mean as `9.0` when the exact-text validator required `9`. The statistics time savings therefore include three failed answers. As a separate sensitivity check, excluding that entire task from both arms gives 251.457 s direct and 145.341 s selective. All three selective hybrid requests preserved the mean of 12 and returned null explanations after length stops. The experiment establishes no improvement in explanation quality.
+
+Median observed routing took 8.9 µs across the selective calls. Median end-to-end time on the 21 deterministic paths was 27.3 µs. Generation monitoring was skipped for deterministic tasks. Across inference samples the minimum available memory was 1673.08 MiB. A separate Windows process sampler observed a combined peak of 2642.67 MiB across 1386 overlapping samples. Sampling started after the run began. Peaks do not measure total physical memory consumption.
+
+An independent local recalculation checked plan and executable fingerprints, prompts, limits, order, residency, calls, reported usage, strict scores, paired deltas, category totals and reduction formulas. The two conditions share a model and may reuse prompt computation. Three rounds on one laptop, the selected task mix and instrumentation costs limit generalization.
+
+### Regression after grammar and scalar display changes
+
+The router now accepts two-number product phrases, arithmetic mean wording and instructions before labelled fields. Bare choice questions request clarification. Run `63cbb8dc-a532-4028-bedc-629ba0813de7` (router SHA-256 prefix `99787f1b34f9`) matched the expected intent and allowed policy on all 77 cases. All 40 deterministic answers passed, with zero unnecessary model routes. Median routing time was 2.1 µs. These cases informed the changes, so this measures regression coverage only.
+
+Plain-text scalar output now omits a trailing `.0`. All three repetitions of the mean prompt returned `9` and passed the original exact-text check. The 57-pair rerun `ffed387a-c2a1-4fd4-b0ac-f1e047d05964` used the same prompts, validators and limits. One direct warm-up loaded the model and was excluded. All measured model calls observed a resident model.
+
+| Measurement | Direct | Selective |
+|---|---:|---:|
+| Strict matches | 12/45 | 30/45 |
+| Inference calls | 57 | 36 |
+| Reported generated tokens | 2391 | 1257 |
+| Total wall time | 282.769 s | 156.049 s |
+
+All 21 deterministic answers passed strict scoring. Twelve responses per condition were unscored, including three selective hybrid responses with incomplete explanations. The 44.81% wall-time reduction applies to this workload. An independent recalculation verified the recorded decisions, answers, timings and token counts.
+
+### Short explanations for computed statistics
+
+In paired regression run `8e9db77a-2c83-4448-a733-0b4350a5ab68`, the model received the final statistic and a one-sentence instruction. All three selective repetitions of the same mean task completed in 18 tokens each under the unchanged 64-token limit. Each made one generation, retained the computed mean of 12 and described it as the average. Direct inference hit the limit in all three repetitions. This checks completion on one repeated prompt. Explanation quality remains outside strict scoring.
+
+Across 57 pairs, direct and selective execution used 57 and 36 calls, 2204 and 1112 generated tokens, and 250.634 and 133.016 seconds respectively. Strict matches were 12/45 and 30/45. Six selective responses still reached the generation limit on other tasks. No selective hybrid result was partial. Direct output lengths also changed from the previous run, so the overall timing and token differences cannot be attributed solely to the prompt change.

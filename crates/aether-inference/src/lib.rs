@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
+mod engine;
 mod ollama;
 use aether_core::Inference;
 use anyhow::Result;
+pub use engine::*;
 pub use ollama::Ollama;
 use serde::Serialize;
 use uuid::Uuid;
@@ -88,5 +90,16 @@ pub trait Backend {
     fn list_models(&self) -> Result<Vec<Model>>;
     fn backend_metadata(&mut self) -> Result<Metadata>;
     fn residency(&self) -> Residency;
+    fn residency_until(&self, _deadline: std::time::Instant, _cancel: &Cancellation) -> Residency {
+        self.residency()
+    }
+    fn controlled(
+        &mut self,
+        request: &Request<'_>,
+        delivery: &mut Delivery<'_>,
+    ) -> Result<Response> {
+        anyhow::ensure!(!delivery.stream, "streaming unsupported");
+        self.generate(request)
+    }
     fn generate(&mut self, request: &Request<'_>) -> Result<Response>;
 }
