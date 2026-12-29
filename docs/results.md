@@ -358,3 +358,104 @@ With local `intfloat/multilingual-e5-small` the dense first result matched 14 of
 The release measurements used the source tree based on `fd288478d49ec9423223c0b4553014702c39a825` with local changes. Source SHA-256 was `ec1d068a7e337828bd0f669d40f80137e30af99859902d0e8315d02f035bb728` and executable SHA-256 was `9dc5752d52ac36514cd6e37953ec3f6f279f9e9552c0d4d0670bcd8ca4cf750b`. The [retrieval guide](retrieval.md) identifies the provider and checkpoints. Independent checks recomputed ranking metrics, checked SQLite integrity and vector lengths, norms and checksums, and reconciled QA scores and token totals with individual records.
 
 The lightweight regression matched all 77 routing cases and 40 checked deterministic outputs. A real chat passed. All three measured direct smoke calls completed and two passed the strict checks. The remaining answer included 227 with explanatory text.
+
+## Context selection and grounded answers
+
+The [context studies](benchmarking.md#context-and-memory-studies) used the same CPU laptop, pinned MiniLM embeddings for hybrid retrieval and local Ollama 0.40.25 with the same llama3.2:3b digest as the retrieval comparison. Each measured chat ran with a resident model, temperature zero, seed 42, 2048 context and 48 output tokens. These are separate runs. Wall times below start with selection on a frozen ranking and include the generation call when made. They exclude model startup, index load, one-time candidate ranking and warm-up.
+
+### Selection without generation
+
+Eight policies ran on 16 development and 64 held-out cases, with one query embedding per case and no extra embeddings or chat calls for optimization. The table covers held-out cases. Recall and complete coverage use 56 cases requiring evidence, including eight conflicts requiring both passages. Precision averages over returned sets including the unsupported questions. Bytes and passage counts are per-query means. Time is median optimizer duration in microseconds.
+
+| Policy | Recall | Precision | Complete sets | Passages | Evidence bytes | Prompt bytes | µs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Legacy | .857 | .200 | 48/56 | 4.81 | 218.9 | 603.0 | 59.8 |
+| One | .625 | .672 | 27/56 | 1.00 | 39.7 | 378.1 | 46.8 |
+| Three | .857 | .333 | 48/56 | 3.00 | 133.6 | 496.0 | 56.2 |
+| Five | .857 | .200 | 48/56 | 4.81 | 218.9 | 603.0 | 63.8 |
+| Cost | .857 | .200 | 48/56 | 4.98 | 175.8 | 562.0 | 70.5 |
+| MMR | .857 | .200 | 48/56 | 4.84 | 238.6 | 623.2 | 87.8 |
+| Knapsack | .857 | .230 | 48/56 | 4.09 | 186.9 | 562.5 | 254.8 |
+| Adaptive | .732 | .415 | 35/56 | 2.19 | 108.2 | 460.8 | 63.7 |
+
+All methods retrieved at least one required fact on all eight multi-source cases. One passage covered neither complete pair in the two development cases and none of the eight held-out pairs. Adaptive covered four held-out pairs and missed the full evidence set for every conflicting pair. All other policies covered all eight pairs in each category. Every policy failed the eight limited cases because the required chunk exceeded the 160-byte cap. The largest measured DP array occupied 150,624 bytes. Sampled peak AETHER working set for the full run was 184.71 MiB.
+
+### Historical width comparison
+
+Each prefix contained the relevant first passage on all 12 answerable questions. The table reports strict answer matches, mean serialized prompt bytes, backend token totals and seconds across all 15 questions. Oracle skipped the three unsupported calls. Counts reported by the backend can depend on caching.
+
+| Evidence | Facts | Total | Bytes | Prompt / output tokens | Prompt processing | Wall |
+|---|---:|---:|---:|---:|---:|---:|
+| One | 12/12 | 14/15 | 514.7 | 1974 / 116 | 4.61 | 17.81 |
+| Two | 0/12 | 3/15 | 696.1 | 2619 / 90 | 10.66 | 20.89 |
+| Three | 3/12 | 6/15 | 877.9 | 3269 / 96 | 12.24 | 22.94 |
+| Five | 7/12 | 10/15 | 1243.2 | 4572 / 104 | 19.85 | 31.56 |
+| Oracle | 12/12 | 15/15 | 480.1 | 1586 / 96 | 3.10 | 13.91 |
+
+One passage reduced evidence bytes by 80.07%, prompt bytes by 58.60% and wall time by 43.59% versus five. On nine questions both answered correctly, wall time fell 49.93%. Strict factual accuracy rose 41.67 percentage points. Five factual misses became correct, but the airport question regressed to a cargo code with a valid citation. All four ranked arms emitted valid references on 15/15, including the unsupported questions. There were no bare model abstentions. Cited UNKNOWN appeared on 0, 12, 9 and 5 answerable questions at widths 1, 2, 3 and 5. Oracle produced three deterministic abstentions. This narrow workload always places the right passage first.
+
+### Controlled distractors
+
+Each row uses the same 12 numeric questions. The designated passage appears first. Additional texts include similar identifiers, other entities and contradictory values. All responses contained valid citation identifiers. Adding passages also changes length. There was no matched-length control.
+
+| Distractors | Strict facts | Cited designated passage | Mean prompt bytes | Prompt tokens | Prompt processing (s) | Wall (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 12/12 | 12 | 449.5 | 1429 | 3.55 | 11.04 |
+| 1 | 11/12 | 12 | 520.6 | 1687 | 5.35 | 13.17 |
+| 2 | 11/12 | 11 | 591.8 | 1945 | 6.00 | 13.95 |
+| 4 | 11/12 | 12 | 734.2 | 2462 | 9.67 | 17.62 |
+
+Only the Juno filter question regressed. With one or four distractors it received cited UNKNOWN. With two distractors the model selected 769 hours from a conflicting statement instead of the designated 398. The text itself did not establish which conflicting source to trust. No incorrect number was attributable to a different entity in these arms. All four arms generated 72 output tokens each. This sensitivity was much smaller than on the historical code questions.
+
+### Position with fixed membership
+
+Every arm used the same five passages per question and reported 2,462 prompt evaluation tokens in aggregate. Moving the designated source also changes its citation label. Counts are out of 12.
+
+| Position | Strict facts | Cited designated passage | Wrong number | Bare UNKNOWN | Cited UNKNOWN | Prompt processing (s) | Wall (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| First | 11 | 12 | 0 | 0 | 1 | 10.34 | 18.37 |
+| Middle | 5 | 10 | 1 | 1 | 5 | 13.87 | 21.47 |
+| Last | 1 | 8 | 3 | 0 | 8 | 11.07 | 19.08 |
+| Seeded shuffle | 5 | 8 | 3 | 1 | 3 | 13.54 | 21.35 |
+
+Moving the designated source from first to last lost ten correct answers and gained none. No arm used an unknown label. Eight responses cited the designated last source, yet only one met the answer contract. Shared templates and contradictory passages limit generalization. The reported distractor and position runs followed a scoring correction that separates numeric keys from questions whose expected answer is UNKNOWN. The reruns matched all 96 earlier prompt hashes and response texts. They are repeated observations of the same questions.
+
+### Grounded selection on two held-out families
+
+The 16 questions included 12 factual requests, two source conflicts and two unsupported questions. All 64 selected contexts matched the frozen ranking and prompt fingerprints from the generation-free run. Means include the constructed prompts for skipped calls. The reported backend token totals include only executed calls.
+
+| Policy | Factual / 12 | Strict total / 16 | Calls | Invalid labels | Mean bytes | Prompt / output tokens | Wall (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Legacy | 2 | 4 | 16 | 6 | 594.1 | 2685 / 131 | 25.40 |
+| One | 2 | 4 | 16 | 0 | 376.9 | 1638 / 129 | 17.81 |
+| Three | 2 | 6 | 12 | 0 | 510.1 | 1730 / 86 | 17.45 |
+| Adaptive | 4 | 8 | 16 | 0 | 481.2 | 2085 / 119 | 19.01 |
+
+Adaptive selected one to four passages and gained two arrival-code matches plus two correctly formatted unsupported answers with no paired losses versus legacy. That is a 25 percentage point gain overall and 16.67 points on facts. Adaptive used 39.54% fewer evidence bytes and 19.01% fewer prompt bytes. Wall time fell 25.18% overall and 19.10% on the four questions both got right. The one-passage and legacy conditions got different questions right with no common successes. Three passages triggered four deterministic skips, including two unsupported requests whose retrieved colour conflicts were unrelated to the question. The conflict rule can therefore be overbroad. Strict misses also included correct port numbers prefixed by extra words and invalid citation ranges. Only two families were tested. This result does not outweigh the evidence coverage losses on the larger set.
+
+### Selective memory
+
+Six synthetic lookups with memory disabled supplied nothing. With explicit scoped memory, three of three expected items were supplied and the other three requests returned none. Precision and recall were both 1.0, and contamination was 0/3. Precision and contamination were undefined in the disabled arm. Lookup and context assembly together took 4.09 ms enabled and 0.085 ms disabled in aggregate. The stored data contributed 57 raw prompt bytes across the six requests. There were no chat calls in either arm.
+
+Duplicate and conflicting writes were rejected. Expired and unrelated records stayed out. A changed reference became stale, its explicit replacement became invalid after deletion, and forgetting did not restore an older value. Separate CLI processes verified these behaviours against a disposable store. This experiment measures information availability and lifecycle correctness. It did not evaluate an effect on generated answer quality.
+
+### Prompt compactness
+
+With the same five passages, order and labels, the historical prompt produced 7/12 strict facts and 10/15 overall. The compact prompt produced 1/12 strict facts and 4/15 overall. The three unsupported requests all produced bare UNKNOWN under the compact template, compared with zero under the historical template. Neither template produced invalid bracket labels.
+
+| Prompt | Mean bytes | Prompt / output tokens | Prompt processing (s) | Generation including prompt (s) | Wall (s) |
+|---|---:|---:|---:|---:|---:|
+| Historical | 1243.2 | 4572 / 104 | 39.04 | 50.91 | 50.91 |
+| Compact | 1112.2 | 4227 / 193 | 41.42 | 63.63 | 63.64 |
+
+The compact prompt reduced bytes by 10.54% while wall time increased 24.99%. The four questions both answered correctly took 8.81% less time in aggregate with compact prompts. Timing varied substantially between runs. Compare arms within the same run.
+
+A separate post hoc check required exactly one standalone uppercase letter followed by five digits matching the expected code. Historical responses contained the expected code in 7/12 cases and compact responses in 12/12. Eleven compact responses included a relevant reference but added words or punctuation. The one strict compact fact omitted a citation. The original scoring contract was unchanged. Extracting a code does not verify surrounding statements.
+
+### Measurement boundaries
+
+The initial width and selection runs used source fingerprint prefix `87cd4d1a89`. The corrected controls, grounded subset, memory and compactness runs used `9f2dc3660f`. The latter also checked live reference files and added the three-passage control. Repeating selection reproduced all 640 prompt hashes with no generation. The historical template reproduced all 15 width-five prompt hashes. Final selection measured 48.5–266.2 µs median across policies, with a 190.30 MiB sampled AETHER peak.
+
+For a descriptive paired check, resampling question IDs 2,000 times with seed 42 gave a central 95% range of 0 to +53.3 percentage points for one versus five passages on total strict width accuracy. Last versus first gave −100 to −58.3 points on the controlled position task. Templates are shared, so even distinct questions can be dependent. Two held-out families are insufficient for meaningful family-level uncertainty estimates. These comparisons do not establish a universal policy.
+
+Across the reported studies, sampled AETHER plus candidate backend working sets peaked at 4015.81 MiB. Minimum sampled available memory was 1790.47 MiB. Attribution was partial and sampling can miss spikes. A resident Ollama process may be counted even in a generation-free study.

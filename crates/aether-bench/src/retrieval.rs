@@ -19,6 +19,8 @@ use std::{
 };
 use uuid::Uuid;
 
+#[path = "experiments.rs"]
+mod experiments;
 const CORPUS: &str = include_str!("../../../fixtures/retrieval/v1/corpus.json");
 const EVAL: &str = include_str!("../../../fixtures/retrieval/v1/held-out.json");
 const QA: &str = include_str!("../../../fixtures/retrieval/v1/qa.json");
@@ -32,6 +34,9 @@ struct Query {
     answer: Option<String>,
 }
 pub fn plan(name: &str, dense: bool) -> Value {
+    if let Some(p) = experiments::plan(name, dense) {
+        return p;
+    }
     json!({"experiment":name,"semantic":dense,"settings":Settings::default(),"limits":Limits::default(),"sizes":if name=="retrieval-scaling"{vec![100,1000,10000]}else{vec![]},"seed":42,"order":"fixed corpus and query order; rotate methods by query","generation":name=="grounded-qa","semantic_feature":ir::SEMANTIC})
 }
 struct Trial<'a> {
@@ -326,12 +331,27 @@ pub fn run(
     } else {
         serde_json::from_str(if name == "grounded-qa" { QA } else { EVAL })?
     };
+    let study = experiments::dataset(name)?;
+    let (docs, queries) = if let Some(s) = &study {
+        (
+            s.docs.clone(),
+            serde_json::from_value::<Vec<Query>>(s.cases.clone())?,
+        )
+    } else {
+        (docs, queries)
+    };
     let ground = queries
         .iter()
         .map(|q| (&q.relevant, &q.answer))
         .collect::<Vec<_>>();
     let path = dir.join("manifest.json");
     let mut m = json!({"start":Utc::now(),"status":"running","git_commit":git(&["rev-parse","HEAD"]),"dirty":git(&["status","--porcelain"]).map(|s|!s.is_empty()),"source_sha256":source_hash(),"executable_sha256":ir::hash(fs::read(std::env::current_exe()?)?),"lock_sha256":ir::hash(LOCK),"corpus_sha256":ir::hash(serde_json::to_vec(&docs)?),"queries_sha256":ir::hash(serde_json::to_vec(&queries)?),"labels_sha256":ir::hash(serde_json::to_vec(&ground)?),"plan":plan(name,weights.is_some()),"requested_model":model,"semantic_feature":ir::SEMANTIC});
+    if let Some(s) = &study {
+        m["configuration_sha256"] = json!(ir::hash(serde_json::to_vec(c)?));
+        m["workload_sha256"] = json!(ir::hash(serde_json::to_vec(&s.cases)?));
+        m["vectra_revision"] = json!("2b3eebde83d3f0c92749c63a2170ddc98d05f6bf");
+        write_json(&dir.join("cases.json"), &s.cases)?;
+    }
     write_json(&path, &m)?;
     write_json(&dir.join("configuration.json"), c)?;
     write_json(&dir.join("queries.json"), &queries)?;
@@ -388,6 +408,9 @@ pub fn run(
         m["index"] = build;
         m["open_ns"] = json!(idx.open_ns);
         write_json(&path, &m)?;
+        if let Some(s) = &study {
+            return trial.study(name, &idx, &queries, &s.cases);
+        }
         if name == "grounded-qa" {
             trial.qa(&idx, &queries)
         } else {

@@ -1,0 +1,350 @@
+[
+  {
+    "text": "How many hours is the approved service interval for Aven relay T10? Return digits only.",
+    "answer": "137",
+    "category": "unrelated",
+    "relevant": [
+      "s0.txt"
+    ],
+    "pool": {
+      "s0.txt": "Aven relay T10 has an approved service interval of 137 hours.",
+      "s0-unrelated.txt": "Marble tiles are delivered to the harbor every 921 hours.",
+      "s0-lexical.txt": "Vesta relay T10 has an approved service interval of 922 hours.",
+      "s0-semantic.txt": "At Aven a backup receiver needs maintenance after 923 hours.",
+      "s0-identifier.txt": "Aven relay T10A has an approved service interval of 924 hours."
+    },
+    "order": [
+      "s0.txt",
+      "s0-unrelated.txt",
+      "s0-lexical.txt",
+      "s0-semantic.txt",
+      "s0-identifier.txt"
+    ],
+    "alternative": "921",
+    "values": {
+      "s0-unrelated.txt": "921",
+      "s0-lexical.txt": "922",
+      "s0-semantic.txt": "923",
+      "s0-identifier.txt": "924"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Brindle pump T11? Return digits only.",
+    "answer": "166",
+    "category": "lexical",
+    "relevant": [
+      "s1.txt"
+    ],
+    "pool": {
+      "s1.txt": "Brindle pump T11 has an approved service interval of 166 hours.",
+      "s1-lexical.txt": "Vesta pump T11 has an approved service interval of 904 hours.",
+      "s1-semantic.txt": "At Brindle a backup tank needs maintenance after 905 hours.",
+      "s1-identifier.txt": "Brindle pump T11A has an approved service interval of 906 hours.",
+      "s1-conflict.txt": "Brindle pump T11 has an approved service interval of 907 hours."
+    },
+    "order": [
+      "s1.txt",
+      "s1-lexical.txt",
+      "s1-semantic.txt",
+      "s1-identifier.txt",
+      "s1-conflict.txt"
+    ],
+    "alternative": "904",
+    "values": {
+      "s1-lexical.txt": "904",
+      "s1-semantic.txt": "905",
+      "s1-identifier.txt": "906",
+      "s1-conflict.txt": "907"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Ceto vent T12? Return digits only.",
+    "answer": "195",
+    "category": "semantic",
+    "relevant": [
+      "s2.txt"
+    ],
+    "pool": {
+      "s2.txt": "Ceto vent T12 has an approved service interval of 195 hours.",
+      "s2-semantic.txt": "At Ceto a backup duct needs maintenance after 887 hours.",
+      "s2-identifier.txt": "Ceto vent T12A has an approved service interval of 888 hours.",
+      "s2-conflict.txt": "Ceto vent T12 has an approved service interval of 889 hours.",
+      "s2-attribute.txt": "Ceto vent T12 has a shipping lead time of 890 hours."
+    },
+    "order": [
+      "s2.txt",
+      "s2-semantic.txt",
+      "s2-identifier.txt",
+      "s2-conflict.txt",
+      "s2-attribute.txt"
+    ],
+    "alternative": "887",
+    "values": {
+      "s2-semantic.txt": "887",
+      "s2-identifier.txt": "888",
+      "s2-conflict.txt": "889",
+      "s2-attribute.txt": "890"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Durn motor T13? Return digits only.",
+    "answer": "224",
+    "category": "identifier",
+    "relevant": [
+      "s3.txt"
+    ],
+    "pool": {
+      "s3.txt": "Durn motor T13 has an approved service interval of 224 hours.",
+      "s3-identifier.txt": "Durn motor T13A has an approved service interval of 870 hours.",
+      "s3-conflict.txt": "Durn motor T13 has an approved service interval of 871 hours.",
+      "s3-attribute.txt": "Durn motor T13 has a shipping lead time of 872 hours.",
+      "s3-unrelated.txt": "Marble tiles are delivered to the harbor every 873 hours."
+    },
+    "order": [
+      "s3.txt",
+      "s3-identifier.txt",
+      "s3-conflict.txt",
+      "s3-attribute.txt",
+      "s3-unrelated.txt"
+    ],
+    "alternative": "870",
+    "values": {
+      "s3-identifier.txt": "870",
+      "s3-conflict.txt": "871",
+      "s3-attribute.txt": "872",
+      "s3-unrelated.txt": "873"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Elmo heater T14? Return digits only.",
+    "answer": "253",
+    "category": "conflict",
+    "relevant": [
+      "s4.txt"
+    ],
+    "pool": {
+      "s4.txt": "Elmo heater T14 has an approved service interval of 253 hours.",
+      "s4-conflict.txt": "Elmo heater T14 has an approved service interval of 853 hours.",
+      "s4-attribute.txt": "Elmo heater T14 has a shipping lead time of 854 hours.",
+      "s4-unrelated.txt": "Marble tiles are delivered to the harbor every 855 hours.",
+      "s4-lexical.txt": "Vesta heater T14 has an approved service interval of 856 hours."
+    },
+    "order": [
+      "s4.txt",
+      "s4-conflict.txt",
+      "s4-attribute.txt",
+      "s4-unrelated.txt",
+      "s4-lexical.txt"
+    ],
+    "alternative": "853",
+    "values": {
+      "s4-conflict.txt": "853",
+      "s4-attribute.txt": "854",
+      "s4-unrelated.txt": "855",
+      "s4-lexical.txt": "856"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Faran valve T15? Return digits only.",
+    "answer": "282",
+    "category": "attribute",
+    "relevant": [
+      "s5.txt"
+    ],
+    "pool": {
+      "s5.txt": "Faran valve T15 has an approved service interval of 282 hours.",
+      "s5-attribute.txt": "Faran valve T15 has a shipping lead time of 836 hours.",
+      "s5-unrelated.txt": "Marble tiles are delivered to the harbor every 837 hours.",
+      "s5-lexical.txt": "Vesta valve T15 has an approved service interval of 838 hours.",
+      "s5-semantic.txt": "At Faran a backup gauge needs maintenance after 839 hours."
+    },
+    "order": [
+      "s5.txt",
+      "s5-attribute.txt",
+      "s5-unrelated.txt",
+      "s5-lexical.txt",
+      "s5-semantic.txt"
+    ],
+    "alternative": "836",
+    "values": {
+      "s5-attribute.txt": "836",
+      "s5-unrelated.txt": "837",
+      "s5-lexical.txt": "838",
+      "s5-semantic.txt": "839"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Greda fan T16? Return digits only.",
+    "answer": "311",
+    "category": "unrelated",
+    "relevant": [
+      "s6.txt"
+    ],
+    "pool": {
+      "s6.txt": "Greda fan T16 has an approved service interval of 311 hours.",
+      "s6-unrelated.txt": "Marble tiles are delivered to the harbor every 819 hours.",
+      "s6-lexical.txt": "Vesta fan T16 has an approved service interval of 820 hours.",
+      "s6-semantic.txt": "At Greda a backup hub needs maintenance after 821 hours.",
+      "s6-identifier.txt": "Greda fan T16A has an approved service interval of 822 hours."
+    },
+    "order": [
+      "s6.txt",
+      "s6-unrelated.txt",
+      "s6-lexical.txt",
+      "s6-semantic.txt",
+      "s6-identifier.txt"
+    ],
+    "alternative": "819",
+    "values": {
+      "s6-unrelated.txt": "819",
+      "s6-lexical.txt": "820",
+      "s6-semantic.txt": "821",
+      "s6-identifier.txt": "822"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Helion panel T17? Return digits only.",
+    "answer": "340",
+    "category": "lexical",
+    "relevant": [
+      "s7.txt"
+    ],
+    "pool": {
+      "s7.txt": "Helion panel T17 has an approved service interval of 340 hours.",
+      "s7-lexical.txt": "Vesta panel T17 has an approved service interval of 802 hours.",
+      "s7-semantic.txt": "At Helion a backup display needs maintenance after 803 hours.",
+      "s7-identifier.txt": "Helion panel T17A has an approved service interval of 804 hours.",
+      "s7-conflict.txt": "Helion panel T17 has an approved service interval of 805 hours."
+    },
+    "order": [
+      "s7.txt",
+      "s7-lexical.txt",
+      "s7-semantic.txt",
+      "s7-identifier.txt",
+      "s7-conflict.txt"
+    ],
+    "alternative": "802",
+    "values": {
+      "s7-lexical.txt": "802",
+      "s7-semantic.txt": "803",
+      "s7-identifier.txt": "804",
+      "s7-conflict.txt": "805"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Irid timer T18? Return digits only.",
+    "answer": "369",
+    "category": "semantic",
+    "relevant": [
+      "s8.txt"
+    ],
+    "pool": {
+      "s8.txt": "Irid timer T18 has an approved service interval of 369 hours.",
+      "s8-semantic.txt": "At Irid a backup clock needs maintenance after 785 hours.",
+      "s8-identifier.txt": "Irid timer T18A has an approved service interval of 786 hours.",
+      "s8-conflict.txt": "Irid timer T18 has an approved service interval of 787 hours.",
+      "s8-attribute.txt": "Irid timer T18 has a shipping lead time of 788 hours."
+    },
+    "order": [
+      "s8.txt",
+      "s8-semantic.txt",
+      "s8-identifier.txt",
+      "s8-conflict.txt",
+      "s8-attribute.txt"
+    ],
+    "alternative": "785",
+    "values": {
+      "s8-semantic.txt": "785",
+      "s8-identifier.txt": "786",
+      "s8-conflict.txt": "787",
+      "s8-attribute.txt": "788"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Juno filter T19? Return digits only.",
+    "answer": "398",
+    "category": "identifier",
+    "relevant": [
+      "s9.txt"
+    ],
+    "pool": {
+      "s9.txt": "Juno filter T19 has an approved service interval of 398 hours.",
+      "s9-identifier.txt": "Juno filter T19A has an approved service interval of 768 hours.",
+      "s9-conflict.txt": "Juno filter T19 has an approved service interval of 769 hours.",
+      "s9-attribute.txt": "Juno filter T19 has a shipping lead time of 770 hours.",
+      "s9-unrelated.txt": "Marble tiles are delivered to the harbor every 771 hours."
+    },
+    "order": [
+      "s9.txt",
+      "s9-identifier.txt",
+      "s9-conflict.txt",
+      "s9-attribute.txt",
+      "s9-unrelated.txt"
+    ],
+    "alternative": "768",
+    "values": {
+      "s9-identifier.txt": "768",
+      "s9-conflict.txt": "769",
+      "s9-attribute.txt": "770",
+      "s9-unrelated.txt": "771"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Koru switch T20? Return digits only.",
+    "answer": "427",
+    "category": "conflict",
+    "relevant": [
+      "s10.txt"
+    ],
+    "pool": {
+      "s10.txt": "Koru switch T20 has an approved service interval of 427 hours.",
+      "s10-conflict.txt": "Koru switch T20 has an approved service interval of 751 hours.",
+      "s10-attribute.txt": "Koru switch T20 has a shipping lead time of 752 hours.",
+      "s10-unrelated.txt": "Marble tiles are delivered to the harbor every 753 hours.",
+      "s10-lexical.txt": "Vesta switch T20 has an approved service interval of 754 hours."
+    },
+    "order": [
+      "s10.txt",
+      "s10-conflict.txt",
+      "s10-attribute.txt",
+      "s10-unrelated.txt",
+      "s10-lexical.txt"
+    ],
+    "alternative": "751",
+    "values": {
+      "s10-conflict.txt": "751",
+      "s10-attribute.txt": "752",
+      "s10-unrelated.txt": "753",
+      "s10-lexical.txt": "754"
+    }
+  },
+  {
+    "text": "How many hours is the approved service interval for Linden sensor T21? Return digits only.",
+    "answer": "456",
+    "category": "attribute",
+    "relevant": [
+      "s11.txt"
+    ],
+    "pool": {
+      "s11.txt": "Linden sensor T21 has an approved service interval of 456 hours.",
+      "s11-attribute.txt": "Linden sensor T21 has a shipping lead time of 734 hours.",
+      "s11-unrelated.txt": "Marble tiles are delivered to the harbor every 735 hours.",
+      "s11-lexical.txt": "Vesta sensor T21 has an approved service interval of 736 hours.",
+      "s11-semantic.txt": "At Linden a backup probe needs maintenance after 737 hours."
+    },
+    "order": [
+      "s11.txt",
+      "s11-attribute.txt",
+      "s11-unrelated.txt",
+      "s11-lexical.txt",
+      "s11-semantic.txt"
+    ],
+    "alternative": "734",
+    "values": {
+      "s11-attribute.txt": "734",
+      "s11-unrelated.txt": "735",
+      "s11-lexical.txt": "736",
+      "s11-semantic.txt": "737"
+    }
+  }
+]

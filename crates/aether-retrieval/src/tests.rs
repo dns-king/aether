@@ -246,3 +246,249 @@ fn real_embeddings() -> Result<()> {
     println!("{}", serde_json::to_string(p.metadata())?);
     Ok(())
 }
+
+use context::{Budget, Options, Order, Policy, Sufficiency, Template};
+fn allocation() -> Budget {
+    Budget {
+        capacity: 2048,
+        reserve: 48,
+        max_bytes: 8192,
+    }
+}
+#[test]
+fn serialized_fit_and_rank_validity() -> Result<()> {
+    let (_d, root, path) = setup();
+    fs::write(root.join("u.txt"), "quote \"猫\"\n\\hello\tmore")?;
+    build(&root, &path, None).run(|| Ok(()))?;
+    let idx = Index::open(&path, None)?;
+    let l = Limits::default();
+    let mut h = idx.rank(Mode::Lexical, "quote", None, &l, &mut Times::default())?;
+    h[0].score = -0.8;
+    h[0].components = [None, None, None];
+    let opt = Options {
+        policy: Policy::TopK,
+        ..Default::default()
+    };
+    let q = "猫 \"quote\"";
+    let run = |q: &str, b| idx.optimize(&h, q, &l, b, &opt, Default::default());
+    let s = run(q, allocation())?;
+    assert_eq!(s.prompt, prompt(q, &idx.select(&h, &l)?));
+    let c = &s.report.cost;
+    assert_eq!(
+        c.prompt_bytes,
+        c.instructions + c.evidence + c.question + c.labels + c.overhead
+    );
+    let mut b = Budget {
+        capacity: c.prompt_bytes + 176,
+        ..allocation()
+    };
+    assert_eq!(run(q, b)?.documents.len(), 1);
+    b.capacity -= 1;
+    assert_eq!(run(q, b)?.report.stop, "insufficient_budget");
+    b.reserve = usize::MAX;
+    assert!(run(q, b).is_err());
+    assert!(run("", allocation()).is_err() && run(&"a".repeat(8193), allocation()).is_err());
+    assert!(run(&"a".repeat(2020), allocation()).is_err());
+    let empty = idx.optimize(&[], q, &l, allocation(), &opt, Default::default())?;
+    assert!(empty.report.abstain);
+    h[0].score = f64::NAN;
+    assert!(
+        idx.optimize(&h, q, &l, allocation(), &opt, Default::default())
+            .is_err()
+    );
+    Ok(())
+}
+#[test]
+fn policies_and_ordering() -> Result<()> {
+    let (_d, root, path) = setup();
+    for (i, value) in [
+        "left dog cat tree 12",
+        "left dog cat tree 13",
+        "up",
+        "up",
+        "right not 12",
+    ]
+    .iter()
+    .enumerate()
+    {
+        fs::write(root.join(format!("{i}.txt")), value)?
+    }
+    let p = mock();
+    build(&root, &path, Some(&p)).run(|| Ok(()))?;
+    for provider in [None, Some(&p as &dyn EmbeddingProvider)] {
+        let idx = Index::open(&path, provider)?;
+        let hits = (0..5)
+            .map(|i| Hit {
+                index: idx
+                    .chunks
+                    .iter()
+                    .position(|c| c.path == format!("{i}.txt"))
+                    .unwrap(),
+                rank: i + 1,
+                score: 1.,
+                components: [None, None, None],
+            })
+            .collect::<Vec<_>>();
+        let mut l = Limits {
+            top_k: 2,
+            ..Default::default()
+        };
+        let mut o = Options {
+            policy: Policy::Mmr,
+            lambda: 0.,
+            ..Default::default()
+        };
+        let run = |o: &Options, l: &Limits| {
+            idx.optimize(&hits, "dog", l, allocation(), o, Default::default())
+        };
+        let s = run(&o, &l)?;
+        assert_eq!(s.documents[1].chunk.text, "up");
+        assert_eq!(
+            s.report.similarity,
+            if provider.is_some() {
+                "clipped_cosine"
+            } else {
+                "jaccard"
+            }
+        );
+        o.lambda = 1.;
+        assert_eq!(run(&o, &l)?.documents[1].hit.rank, 2);
+        o.lambda = 1.01;
+        assert!(run(&o, &l).is_err());
+        o.lambda = 0.7;
+        o.policy = Policy::Adaptive;
+        o.minimum_gain = 0.99;
+        assert_eq!(run(&o, &l)?.report.stop, "low_gain");
+        o.policy = Policy::Cost;
+        assert!(run(&o, &l)?.report.decisions[0].utility > 0.);
+        o.policy = Policy::Knapsack;
+        l.top_k = 17;
+        assert_eq!(run(&o, &l)?.report.actual, Policy::Cost);
+        l.top_k = 5;
+        o.policy = Policy::TopK;
+        o.template = Template::CompactV1;
+        for order in [
+            Order::Source,
+            Order::Shuffle,
+            Order::Ascending,
+            Order::Descending,
+        ] {
+            o.order = order;
+            let x = run(&o, &l)?;
+            assert_eq!(x.documents.len(), 4);
+            assert_eq!(x.documents, run(&o, &l)?.documents);
+            idx.verify(&x.documents)?;
+            assert!(x.prompt.contains("bare UNKNOWN"));
+            if order == Order::Ascending {
+                assert_eq!(x.documents[0].hit.rank, 5)
+            }
+        }
+        o.policy = Policy::Legacy;
+        o.order = Order::Descending;
+        o.template = Template::HistoricalV1;
+        assert_eq!(run(&o, &l)?.documents, idx.select(&hits, &l)?);
+    }
+    Ok(())
+}
+#[test]
+fn memory_transactions_and_context() -> Result<()> {
+    use memory::*;
+    let (d, root, path) = setup();
+    let store = d.path().join("data.sqlite");
+    fs::write(root.join("x.txt"), "flag = blue")?;
+    build(&root, &path, None).run(|| Ok(()))?;
+    let idx = Index::open(&path, None)?;
+    let scope = Scope::Project("demo".into());
+    let entry = |key: &str, v: &str| Entry {
+        key: key.into(),
+        value: v.into(),
+        scope: scope.clone(),
+        kind: Kind::Fact,
+        source: None,
+        expires: None,
+        replaces: None,
+    };
+    let mut db = Store::open(&store)?;
+    assert!(db.save(entry("bad key", "foo")).is_err());
+    assert!(db.save(entry("ok", &"x".repeat(4097))).is_err());
+    let first = db.save(entry("flag", "red"))?;
+    assert!(db.save(entry("flag", "green")).is_err());
+    let second = db.save(entry("lang", "Rust"))?;
+    assert!(
+        db.save(Entry {
+            replaces: Some(first.id),
+            ..entry("flag", "Rust")
+        })
+        .is_err()
+    );
+    drop(db);
+    let mut db = Store::open(&store)?;
+    let m = db.lookup(&scope, None, "flag")?;
+    assert_eq!(m.records[0].id, first.id);
+    assert!(db.lookup(&Scope::Global, None, "flag")?.records.is_empty());
+    let l = Limits::default();
+    let h = idx.rank(Mode::Lexical, "flag", None, &l, &mut Times::default())?;
+    let res = idx.optimize(&h, "flag", &l, allocation(), &Options::default(), m)?;
+    assert_eq!(res.report.sufficiency, Sufficiency::Ambiguous);
+    assert!(res.report.abstain);
+    let r = idx.optimize(
+        &[],
+        "lang",
+        &l,
+        allocation(),
+        &Options::default(),
+        db.lookup(&scope, None, "lang")?,
+    )?;
+    assert!(r.prompt.contains("[M1]") && !serde_json::to_string(&r.report)?.contains("Rust"));
+    assert!(!check_labels("[S1]", vec!["[M1]"]).valid);
+    db.expire(second.id)?;
+    assert!(db.lookup(&scope, None, "lang")?.records.is_empty());
+    let new = db.save(Entry {
+        replaces: Some(first.id),
+        ..entry("flag", "blue")
+    })?;
+    let x = idx.optimize(
+        &h,
+        "flag",
+        &l,
+        allocation(),
+        &Options::default(),
+        db.lookup(&scope, None, "flag")?,
+    )?;
+    assert_eq!(x.report.memory.duplicates, 1);
+    db.forget(new.id)?;
+    assert!(db.lookup(&scope, None, "flag")?.records.is_empty());
+    let s = Scope::Corpus("demo".into());
+    let ch = &idx.chunks[0];
+    db.save(Entry {
+        kind: Kind::Reference,
+        source: Some(Reference::new(&idx, ch)),
+        scope: s.clone(),
+        ..entry("ref", &ch.text)
+    })?;
+    assert_eq!(db.lookup(&s, None, "ref")?.unavailable, 1);
+    assert_eq!(db.lookup(&s, Some(&idx), "ref")?.retrieved, 1);
+    fs::write(root.join("x.txt"), "updated")?;
+    let filtered = db.lookup(&s, Some(&idx), "ref")?;
+    assert_eq!(filtered.stale, 1);
+    let before_update =
+        idx.optimize(&h, "flag", &l, allocation(), &Options::default(), filtered)?;
+    assert!(before_update.report.abstain && before_update.documents.is_empty());
+    build(&root, &path, None).run(|| Ok(()))?;
+    let modified = Index::open(&path, None)?;
+    assert_eq!(db.lookup(&s, Some(&modified), "ref")?.stale, 1);
+    let ch = &modified.chunks[0];
+    db.save(Entry {
+        kind: Kind::Reference,
+        source: Some(Reference::new(&modified, ch)),
+        scope: s.clone(),
+        ..entry("ref", &ch.text)
+    })?;
+    fs::remove_file(root.join("x.txt"))?;
+    build(&root, &path, None).run(|| Ok(()))?;
+    assert_eq!(
+        db.validate(Some(&s), Some(&Index::open(&path, None)?))?[1].status,
+        Status::Invalid
+    );
+    Ok(())
+}

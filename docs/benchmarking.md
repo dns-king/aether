@@ -181,3 +181,26 @@ The [versioned fixtures](../fixtures/retrieval/v1) use synthetic station records
 Incremental runs build, rescan, change every document in the first tenth by sorted path, insert one file and remove it. Scaling generates fresh short documents at each size. Separate initialization, reopening and the first query from 30 distinct warm searches including selection and verification. The first query is cold only with respect to that reopened index. The OS cache is uncontrolled.
 
 QA rotates direct, BM25, hybrid and oracle conditions. Oracle receives labelled passages and is a diagnostic control. Direct gets the question without source labels. Grounded arms share a prompt and evidence budget. Empty evidence yields UNKNOWN without a call. A completed answer must match the expected string after trimming and removing recognized references. Abstention requires bare UNKNOWN. The unsupported proxy counts incorrect non-abstentions, including formatting errors. Report evidence hits, errors after hits, citation validity, presence and relevant-source matches separately. None proves semantic support. Times exclude setup and include local prompt preparation in retrieval. Token counts come from the backend.
+
+## Context and memory studies
+
+Build the release CLI and set `$a` and `$mini` as in the [retrieval guide](retrieval.md). Run from the repository root. The following PowerShell loop displays each plan before execution. Use only the dry-run invocation to inspect plans without executing. The local chat model and historical settings must match the recorded digest for width and compactness.
+
+```powershell
+foreach ($study in 'context-selection','context-width','distractors','evidence-order','optimizer-qa','selective-memory','prompt-compactness') {
+    $options = @('bench','--experiment',$study,'--max-tokens','48','--memory-policy','reject')
+    if ($study -notin @('distractors','evidence-order','selective-memory')) {
+        $options += @('--model-dir',$mini)
+    }
+    & $a @options --dry-run
+    if ($LASTEXITCODE) { throw 'Check the plan' }
+    & $a @options
+    if ($LASTEXITCODE) { throw 'Preserve and inspect the incomplete run' }
+}
+```
+
+Use CPU generation with temperature zero, seed 42, context 2048 and an output cap of 48. The width study freezes one hybrid ranking per historical question and varies only its prefix. Oracle instead receives known relevant documents and skips empty evidence. The compactness study keeps the five selected passages fixed. The two controlled studies use [independent synthetic compositions](../fixtures/context/v1/controlled.json) with one designated answer. Distractor prefixes keep the target first. The position study reorders the same five items. An explicit contradiction can make abstention reasonable even though the keyed target remains fixed. These studies measure sensitivity under control of the experimenter.
+
+The [selection fixture](../fixtures/context/v1/selection.json) separates two development families and eight held-out families. Each has eight cases. The order, reciprocal rank transformation, λ = 0.7 and adaptive gain floor 0.12 are preset. No fitting uses held-out answers. Compare all eight policies without generation first. Report both any-hit and complete-set coverage for multi-source cases. Exact duplicate passages have equivalent source labels. Conflict cases require both competing facts for evidence coverage and UNKNOWN for strict answer scoring. Limited cases impose a 160-byte raw evidence cap. The grounded subset uses the first two held-out families with legacy, one passage, three passages and adaptive selection. The memory study uses only disposable synthetic records, no language generation and no personal database.
+
+Arms rotate by question. Each generative study has one excluded warm-up. Wall time measures selection through completion after the frozen ranking. Ranking and initialization are separate. Count a strict answer only after completion, trimming and removing recognized citations. Track bare UNKNOWN separately from cited or punctuated variants. Deterministic skips have no backend timing. Evidence recall and precision divide distinct relevant hits by required and selected counts respectively. Undefined ratios remain unavailable. Redundancy counts repeated equivalent sources. DP storage describes the allocated cell array only. Compare sums using one minus the ratio to baseline and accuracy differences in percentage points. Pair by question. Shared templates, few families and one pass per condition limit uncertainty estimates.

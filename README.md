@@ -84,6 +84,17 @@ Build a named index from a trusted directory. BM25 and exact identifiers work wi
 
 For dense and hybrid search, build with `--features semantic-search` and supply a local model directory. The optional adapter pins a revision of the independent VECTRA project. Cargo may need network access for source dependencies on first setup. See the [retrieval guide](docs/retrieval.md) for offline preparation, index privacy and citation limits, and the [local measurements](docs/results.md#local-retrieval) for quality and cost.
 
+## Control evidence and memory
+
+Inspect how passages compete for prompt space without calling Ollama. With a named index, use the [context guide](docs/context.md) to compare selection policies or change the grounded prompt.
+
+```powershell
+& $a context compare --index manuals 'memory admission'
+& $a ask --index manuals --context-policy top-k --top-k 1 'How does memory admission work?'
+```
+
+The original selection and prompt remain the defaults. [Local memory](docs/memory.md) is optional and disabled by default. Only explicit saves create records. Keep the database private. See [experimental methods](docs/benchmarking.md#context-and-memory-studies) and [measurements](docs/results.md#context-selection-and-grounded-answers).
+
 ## Route and run a task
 
 After building, try these commands even with Ollama stopped.

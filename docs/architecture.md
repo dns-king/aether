@@ -105,3 +105,9 @@ Explicit `search` and `ask` commands select a named snapshot. Ordinary routing h
 The sequential executor selects the corpus, runs the requested retrievers, fuses multiple ranked lists and selects bounded evidence. Search returns that evidence directly. A grounded graph can instead generate once and validate references. Empty evidence skips generation. Traces distinguish retrieval, embedding and generation work. Citation labels resolve against the evidence that actually fit the prompt.
 
 Graph validation and execution limits still apply. Retrieval also limits inspected chunks, candidates, passages per source and evidence bytes. Cancellation and deadlines are cooperative. A synchronous embedding call or database operation may finish before the next check. Sampled memory admission cannot guarantee a peak ceiling.
+
+### Context and retention
+
+The retrieval crate owns context selection and the separate memory store. The execution graph adds a typed memory lookup and verification branch only for an explicitly selected scope. This branch and the ranked document branch converge at evidence selection. The executor keeps raw memory records in local variables. Only bounded metadata enters the intermediate graph value. The selection step accounts for costs, redundancy, ordering, source verification, final prompt fit and sufficiency before allowing a single grounded generation. Empty or ambiguous selections can bypass generation. Unknown references are reported against the current labels.
+
+Management, inspection and comparison bypass the generation backend. Comparisons rank once per query. The normal graph path retains deadline, cancellation, depth, call and byte checks. Database transactions and the bounded selector run synchronously between cancellation checks. See [context](context.md) and [memory](memory.md).

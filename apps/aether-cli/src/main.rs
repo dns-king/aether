@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod retention;
 mod retrieve;
 mod task;
 use aether_bench::{self as bench, Plan};
@@ -76,6 +77,16 @@ enum Action {
     },
     /// Retrieve local evidence without generation
     Search(retrieve::Query),
+    /// Inspect or compare evidence without generation
+    Context {
+        #[command(subcommand)]
+        command: retrieve::Inspect,
+    },
+    /// Explicit local scoped memory
+    Memory {
+        #[command(subcommand)]
+        command: retention::Command,
+    },
     /// Ask one evidence-grounded question
     Ask(retrieve::Query),
     /// Route and execute one bounded request
@@ -108,7 +119,7 @@ enum Action {
     },
     /// Run one sequential condition (smoke by default)
     Bench {
-        #[arg(long,value_parser=["streaming","threads","output-budget","routing","overhead","selective-inference","retrieval","retrieval-scaling","incremental","grounded-qa","multilingual"], conflicts_with_all=["profile","workload","runs","warmups"])]
+        #[arg(long,value_parser=["streaming","threads","output-budget","routing","overhead","selective-inference","retrieval","retrieval-scaling","incremental","grounded-qa","multilingual","context-selection","context-width","distractors","evidence-order","optimizer-qa","selective-memory","prompt-compactness"], conflicts_with_all=["profile","workload","runs","warmups"])]
         experiment: Option<String>,
         #[arg(long)]
         dry_run: bool,
@@ -233,6 +244,7 @@ fn execute(cli: Cli) -> Result<()> {
             | Action::Bench { .. }
             | Action::Run(_)
             | Action::Index { .. }
+            | Action::Context { .. }
             | Action::Search(_)
             | Action::Ask(_)
     ) {
@@ -245,6 +257,8 @@ fn execute(cli: Cli) -> Result<()> {
         weights: cli.model_dir,
     };
     match &cli.command {
+        Action::Memory { command } => return retention::manage(command, &local, &c),
+        Action::Context { command } => return local.inspect(command, &c, &cancel),
         Action::Index { command } => return local.manage(command, &c, &cancel),
         Action::Search(q) | Action::Ask(q) => {
             return local.query(q, &c, cancel, matches!(cli.command, Action::Ask(_)));
@@ -255,7 +269,18 @@ fn execute(cli: Cli) -> Result<()> {
             ..
         } if matches!(
             n.as_str(),
-            "retrieval" | "retrieval-scaling" | "incremental" | "grounded-qa" | "multilingual"
+            "retrieval"
+                | "retrieval-scaling"
+                | "incremental"
+                | "grounded-qa"
+                | "multilingual"
+                | "context-selection"
+                | "context-width"
+                | "distractors"
+                | "evidence-order"
+                | "optimizer-qa"
+                | "selective-memory"
+                | "prompt-compactness"
         ) =>
         {
             if *dry_run {
@@ -299,7 +324,9 @@ fn execute(cli: Cli) -> Result<()> {
     }
     let mut backend = Ollama::new(&c)?;
     match cli.command {
-        Action::Index { .. }
+        Action::Context { .. }
+        | Action::Memory { .. }
+        | Action::Index { .. }
         | Action::Search(_)
         | Action::Ask(_)
         | Action::Run(_)

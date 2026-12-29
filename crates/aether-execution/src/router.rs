@@ -68,6 +68,8 @@ impl<'a> TaskRequest<'a> {
 pub struct Decision {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retrieval: Option<aether_retrieval::Mode>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub memory: bool,
     pub intent: Intent,
     pub policy: Policy,
     pub evidence: Evidence,
@@ -95,6 +97,7 @@ pub(crate) fn decision(
 ) -> Decision {
     Decision {
         retrieval: None,
+        memory: false,
         intent,
         policy,
         evidence,

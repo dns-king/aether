@@ -84,3 +84,7 @@ The adapter validated the following artifact SHA-256 values using VECTRA metadat
 | intfloat/multilingual-e5-small | `614241f622f53c4eeff9890bdc4f31cfecc418b3` | `bff56fde738162918daebbd4c1f40c15c806db4b007026e0032b23c3e0746133` |
 
 AETHER passes UTF-8 text through without separate Unicode normalization. Each checkpoint supplies its tokenizer. Both produce 384 values. The adapter rejects saturated input at 256 tokens for MiniLM and 512 for E5. For gated Cargo tests, use absolute local model paths because the test runs from the crate directory.
+
+## After ranking
+
+For explicit [context selection](context.md), use `context inspect`, `context compare` or the selection flags on search and ask. Compatible dense vectors already resident in the opened index can be used for diversity. A lexical opening uses token sets even when the database contains vectors. [Scoped memory](memory.md) uses its own store and admission commands. Its source references depend on the indexed document version. Update the corpus before relying on freshness.

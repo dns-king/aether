@@ -1,0 +1,1136 @@
+{
+  "corpus": {
+    "lab0-0.txt": "Ashby laboratory arrival code is U082.",
+    "lab0-1.txt": "Ashby laboratory departure code is Q051.",
+    "lab0-2.txt": "Access point AX_0B at Ashby uses port 620.",
+    "lab0-3.txt": "The Ashby workshop keeps replacement batteries in locker 30.",
+    "lab0-4.txt": "Ashby laboratory arrival code is U082.",
+    "lab0-5.txt": "Ashby workshop color = blue",
+    "lab0-6.txt": "Ashby workshop color = red",
+    "lab0-7.txt": "Ashby laboratory storage key is 77. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab0-8.txt": "Ashby lobby has a lamp.",
+    "lab1-0.txt": "Bellwood laboratory arrival code is U182.",
+    "lab1-1.txt": "Bellwood laboratory departure code is Q151.",
+    "lab1-2.txt": "Access point AX_1B at Bellwood uses port 621.",
+    "lab1-3.txt": "The Bellwood workshop keeps replacement batteries in locker 31.",
+    "lab1-4.txt": "Bellwood laboratory arrival code is U182.",
+    "lab1-5.txt": "Bellwood workshop color = blue",
+    "lab1-6.txt": "Bellwood workshop color = red",
+    "lab1-7.txt": "Bellwood laboratory storage key is 78. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab1-8.txt": "Bellwood lobby has a lamp.",
+    "lab2-0.txt": "Coral laboratory arrival code is U282.",
+    "lab2-1.txt": "Coral laboratory departure code is Q251.",
+    "lab2-2.txt": "Access point AX_2B at Coral uses port 622.",
+    "lab2-3.txt": "The Coral workshop keeps replacement batteries in locker 32.",
+    "lab2-4.txt": "Coral laboratory arrival code is U282.",
+    "lab2-5.txt": "Coral workshop color = blue",
+    "lab2-6.txt": "Coral workshop color = red",
+    "lab2-7.txt": "Coral laboratory storage key is 79. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab2-8.txt": "Coral lobby has a lamp.",
+    "lab3-0.txt": "Drift laboratory arrival code is U382.",
+    "lab3-1.txt": "Drift laboratory departure code is Q351.",
+    "lab3-2.txt": "Access point AX_3B at Drift uses port 623.",
+    "lab3-3.txt": "The Drift workshop keeps replacement batteries in locker 33.",
+    "lab3-4.txt": "Drift laboratory arrival code is U382.",
+    "lab3-5.txt": "Drift workshop color = blue",
+    "lab3-6.txt": "Drift workshop color = red",
+    "lab3-7.txt": "Drift laboratory storage key is 80. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab3-8.txt": "Drift lobby has a lamp.",
+    "lab4-0.txt": "Ember laboratory arrival code is U482.",
+    "lab4-1.txt": "Ember laboratory departure code is Q451.",
+    "lab4-2.txt": "Access point AX_4B at Ember uses port 624.",
+    "lab4-3.txt": "The Ember workshop keeps replacement batteries in locker 34.",
+    "lab4-4.txt": "Ember laboratory arrival code is U482.",
+    "lab4-5.txt": "Ember workshop color = blue",
+    "lab4-6.txt": "Ember workshop color = red",
+    "lab4-7.txt": "Ember laboratory storage key is 81. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab4-8.txt": "Ember lobby has a lamp.",
+    "lab5-0.txt": "Fallow laboratory arrival code is U582.",
+    "lab5-1.txt": "Fallow laboratory departure code is Q551.",
+    "lab5-2.txt": "Access point AX_5B at Fallow uses port 625.",
+    "lab5-3.txt": "The Fallow workshop keeps replacement batteries in locker 35.",
+    "lab5-4.txt": "Fallow laboratory arrival code is U582.",
+    "lab5-5.txt": "Fallow workshop color = blue",
+    "lab5-6.txt": "Fallow workshop color = red",
+    "lab5-7.txt": "Fallow laboratory storage key is 82. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab5-8.txt": "Fallow lobby has a lamp.",
+    "lab6-0.txt": "Glenhaven laboratory arrival code is U682.",
+    "lab6-1.txt": "Glenhaven laboratory departure code is Q651.",
+    "lab6-2.txt": "Access point AX_6B at Glenhaven uses port 626.",
+    "lab6-3.txt": "The Glenhaven workshop keeps replacement batteries in locker 36.",
+    "lab6-4.txt": "Glenhaven laboratory arrival code is U682.",
+    "lab6-5.txt": "Glenhaven workshop color = blue",
+    "lab6-6.txt": "Glenhaven workshop color = red",
+    "lab6-7.txt": "Glenhaven laboratory storage key is 83. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab6-8.txt": "Glenhaven lobby has a lamp.",
+    "lab7-0.txt": "Haven laboratory arrival code is U782.",
+    "lab7-1.txt": "Haven laboratory departure code is Q751.",
+    "lab7-2.txt": "Access point AX_7B at Haven uses port 627.",
+    "lab7-3.txt": "The Haven workshop keeps replacement batteries in locker 37.",
+    "lab7-4.txt": "Haven laboratory arrival code is U782.",
+    "lab7-5.txt": "Haven workshop color = blue",
+    "lab7-6.txt": "Haven workshop color = red",
+    "lab7-7.txt": "Haven laboratory storage key is 84. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab7-8.txt": "Haven lobby has a lamp.",
+    "lab8-0.txt": "Isle laboratory arrival code is U882.",
+    "lab8-1.txt": "Isle laboratory departure code is Q851.",
+    "lab8-2.txt": "Access point AX_8B at Isle uses port 628.",
+    "lab8-3.txt": "The Isle workshop keeps replacement batteries in locker 38.",
+    "lab8-4.txt": "Isle laboratory arrival code is U882.",
+    "lab8-5.txt": "Isle workshop color = blue",
+    "lab8-6.txt": "Isle workshop color = red",
+    "lab8-7.txt": "Isle laboratory storage key is 85. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab8-8.txt": "Isle lobby has a lamp.",
+    "lab9-0.txt": "Jasper laboratory arrival code is U982.",
+    "lab9-1.txt": "Jasper laboratory departure code is Q951.",
+    "lab9-2.txt": "Access point AX_9B at Jasper uses port 629.",
+    "lab9-3.txt": "The Jasper workshop keeps replacement batteries in locker 39.",
+    "lab9-4.txt": "Jasper laboratory arrival code is U982.",
+    "lab9-5.txt": "Jasper workshop color = blue",
+    "lab9-6.txt": "Jasper workshop color = red",
+    "lab9-7.txt": "Jasper laboratory storage key is 86. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. Supply ledger archived. ",
+    "lab9-8.txt": "Jasper lobby has a lamp."
+  },
+  "queries": [
+    {
+      "category": "single",
+      "text": "Ashby departure code?",
+      "relevant": [
+        "lab0-1.txt"
+      ],
+      "answer": "Q051",
+      "family": "Ashby",
+      "split": "development",
+      "equivalent": {
+        "lab0-4.txt": "lab0-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Ashby laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab0-0.txt",
+        "lab0-1.txt"
+      ],
+      "answer": "U082 Q051",
+      "family": "Ashby",
+      "split": "development",
+      "equivalent": {
+        "lab0-4.txt": "lab0-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_0B?",
+      "relevant": [
+        "lab0-2.txt"
+      ],
+      "answer": "620",
+      "family": "Ashby",
+      "split": "development",
+      "equivalent": {
+        "lab0-4.txt": "lab0-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Ashby store spare cells? Return locker number.",
+      "relevant": [
+        "lab0-3.txt"
+      ],
+      "answer": "30",
+      "family": "Ashby",
+      "split": "development",
+      "equivalent": {
+        "lab0-4.txt": "lab0-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Ashby laboratory arrival code?",
+      "relevant": [
+        "lab0-0.txt"
+      ],
+      "answer": "U082",
+      "family": "Ashby",
+      "split": "development",
+      "equivalent": {
+        "lab0-4.txt": "lab0-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Ashby workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab0-5.txt",
+        "lab0-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Ashby",
+      "split": "development",
+      "equivalent": {
+        "lab0-4.txt": "lab0-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Ashby laboratory storage key?",
+      "relevant": [
+        "lab0-7.txt"
+      ],
+      "answer": "77",
+      "family": "Ashby",
+      "split": "development",
+      "equivalent": {
+        "lab0-4.txt": "lab0-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Ashby seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Ashby",
+      "split": "development",
+      "equivalent": {
+        "lab0-4.txt": "lab0-0.txt"
+      }
+    },
+    {
+      "category": "single",
+      "text": "Bellwood departure code?",
+      "relevant": [
+        "lab1-1.txt"
+      ],
+      "answer": "Q151",
+      "family": "Bellwood",
+      "split": "development",
+      "equivalent": {
+        "lab1-4.txt": "lab1-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Bellwood laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab1-0.txt",
+        "lab1-1.txt"
+      ],
+      "answer": "U182 Q151",
+      "family": "Bellwood",
+      "split": "development",
+      "equivalent": {
+        "lab1-4.txt": "lab1-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_1B?",
+      "relevant": [
+        "lab1-2.txt"
+      ],
+      "answer": "621",
+      "family": "Bellwood",
+      "split": "development",
+      "equivalent": {
+        "lab1-4.txt": "lab1-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Bellwood store spare cells? Return locker number.",
+      "relevant": [
+        "lab1-3.txt"
+      ],
+      "answer": "31",
+      "family": "Bellwood",
+      "split": "development",
+      "equivalent": {
+        "lab1-4.txt": "lab1-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Bellwood laboratory arrival code?",
+      "relevant": [
+        "lab1-0.txt"
+      ],
+      "answer": "U182",
+      "family": "Bellwood",
+      "split": "development",
+      "equivalent": {
+        "lab1-4.txt": "lab1-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Bellwood workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab1-5.txt",
+        "lab1-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Bellwood",
+      "split": "development",
+      "equivalent": {
+        "lab1-4.txt": "lab1-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Bellwood laboratory storage key?",
+      "relevant": [
+        "lab1-7.txt"
+      ],
+      "answer": "78",
+      "family": "Bellwood",
+      "split": "development",
+      "equivalent": {
+        "lab1-4.txt": "lab1-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Bellwood seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Bellwood",
+      "split": "development",
+      "equivalent": {
+        "lab1-4.txt": "lab1-0.txt"
+      }
+    },
+    {
+      "category": "single",
+      "text": "Coral departure code?",
+      "relevant": [
+        "lab2-1.txt"
+      ],
+      "answer": "Q251",
+      "family": "Coral",
+      "split": "held-out",
+      "equivalent": {
+        "lab2-4.txt": "lab2-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Coral laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab2-0.txt",
+        "lab2-1.txt"
+      ],
+      "answer": "U282 Q251",
+      "family": "Coral",
+      "split": "held-out",
+      "equivalent": {
+        "lab2-4.txt": "lab2-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_2B?",
+      "relevant": [
+        "lab2-2.txt"
+      ],
+      "answer": "622",
+      "family": "Coral",
+      "split": "held-out",
+      "equivalent": {
+        "lab2-4.txt": "lab2-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Coral store spare cells? Return locker number.",
+      "relevant": [
+        "lab2-3.txt"
+      ],
+      "answer": "32",
+      "family": "Coral",
+      "split": "held-out",
+      "equivalent": {
+        "lab2-4.txt": "lab2-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Coral laboratory arrival code?",
+      "relevant": [
+        "lab2-0.txt"
+      ],
+      "answer": "U282",
+      "family": "Coral",
+      "split": "held-out",
+      "equivalent": {
+        "lab2-4.txt": "lab2-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Coral workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab2-5.txt",
+        "lab2-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Coral",
+      "split": "held-out",
+      "equivalent": {
+        "lab2-4.txt": "lab2-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Coral laboratory storage key?",
+      "relevant": [
+        "lab2-7.txt"
+      ],
+      "answer": "79",
+      "family": "Coral",
+      "split": "held-out",
+      "equivalent": {
+        "lab2-4.txt": "lab2-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Coral seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Coral",
+      "split": "held-out",
+      "equivalent": {
+        "lab2-4.txt": "lab2-0.txt"
+      }
+    },
+    {
+      "category": "single",
+      "text": "Drift departure code?",
+      "relevant": [
+        "lab3-1.txt"
+      ],
+      "answer": "Q351",
+      "family": "Drift",
+      "split": "held-out",
+      "equivalent": {
+        "lab3-4.txt": "lab3-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Drift laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab3-0.txt",
+        "lab3-1.txt"
+      ],
+      "answer": "U382 Q351",
+      "family": "Drift",
+      "split": "held-out",
+      "equivalent": {
+        "lab3-4.txt": "lab3-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_3B?",
+      "relevant": [
+        "lab3-2.txt"
+      ],
+      "answer": "623",
+      "family": "Drift",
+      "split": "held-out",
+      "equivalent": {
+        "lab3-4.txt": "lab3-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Drift store spare cells? Return locker number.",
+      "relevant": [
+        "lab3-3.txt"
+      ],
+      "answer": "33",
+      "family": "Drift",
+      "split": "held-out",
+      "equivalent": {
+        "lab3-4.txt": "lab3-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Drift laboratory arrival code?",
+      "relevant": [
+        "lab3-0.txt"
+      ],
+      "answer": "U382",
+      "family": "Drift",
+      "split": "held-out",
+      "equivalent": {
+        "lab3-4.txt": "lab3-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Drift workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab3-5.txt",
+        "lab3-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Drift",
+      "split": "held-out",
+      "equivalent": {
+        "lab3-4.txt": "lab3-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Drift laboratory storage key?",
+      "relevant": [
+        "lab3-7.txt"
+      ],
+      "answer": "80",
+      "family": "Drift",
+      "split": "held-out",
+      "equivalent": {
+        "lab3-4.txt": "lab3-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Drift seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Drift",
+      "split": "held-out",
+      "equivalent": {
+        "lab3-4.txt": "lab3-0.txt"
+      }
+    },
+    {
+      "category": "single",
+      "text": "Ember departure code?",
+      "relevant": [
+        "lab4-1.txt"
+      ],
+      "answer": "Q451",
+      "family": "Ember",
+      "split": "held-out",
+      "equivalent": {
+        "lab4-4.txt": "lab4-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Ember laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab4-0.txt",
+        "lab4-1.txt"
+      ],
+      "answer": "U482 Q451",
+      "family": "Ember",
+      "split": "held-out",
+      "equivalent": {
+        "lab4-4.txt": "lab4-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_4B?",
+      "relevant": [
+        "lab4-2.txt"
+      ],
+      "answer": "624",
+      "family": "Ember",
+      "split": "held-out",
+      "equivalent": {
+        "lab4-4.txt": "lab4-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Ember store spare cells? Return locker number.",
+      "relevant": [
+        "lab4-3.txt"
+      ],
+      "answer": "34",
+      "family": "Ember",
+      "split": "held-out",
+      "equivalent": {
+        "lab4-4.txt": "lab4-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Ember laboratory arrival code?",
+      "relevant": [
+        "lab4-0.txt"
+      ],
+      "answer": "U482",
+      "family": "Ember",
+      "split": "held-out",
+      "equivalent": {
+        "lab4-4.txt": "lab4-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Ember workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab4-5.txt",
+        "lab4-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Ember",
+      "split": "held-out",
+      "equivalent": {
+        "lab4-4.txt": "lab4-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Ember laboratory storage key?",
+      "relevant": [
+        "lab4-7.txt"
+      ],
+      "answer": "81",
+      "family": "Ember",
+      "split": "held-out",
+      "equivalent": {
+        "lab4-4.txt": "lab4-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Ember seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Ember",
+      "split": "held-out",
+      "equivalent": {
+        "lab4-4.txt": "lab4-0.txt"
+      }
+    },
+    {
+      "category": "single",
+      "text": "Fallow departure code?",
+      "relevant": [
+        "lab5-1.txt"
+      ],
+      "answer": "Q551",
+      "family": "Fallow",
+      "split": "held-out",
+      "equivalent": {
+        "lab5-4.txt": "lab5-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Fallow laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab5-0.txt",
+        "lab5-1.txt"
+      ],
+      "answer": "U582 Q551",
+      "family": "Fallow",
+      "split": "held-out",
+      "equivalent": {
+        "lab5-4.txt": "lab5-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_5B?",
+      "relevant": [
+        "lab5-2.txt"
+      ],
+      "answer": "625",
+      "family": "Fallow",
+      "split": "held-out",
+      "equivalent": {
+        "lab5-4.txt": "lab5-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Fallow store spare cells? Return locker number.",
+      "relevant": [
+        "lab5-3.txt"
+      ],
+      "answer": "35",
+      "family": "Fallow",
+      "split": "held-out",
+      "equivalent": {
+        "lab5-4.txt": "lab5-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Fallow laboratory arrival code?",
+      "relevant": [
+        "lab5-0.txt"
+      ],
+      "answer": "U582",
+      "family": "Fallow",
+      "split": "held-out",
+      "equivalent": {
+        "lab5-4.txt": "lab5-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Fallow workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab5-5.txt",
+        "lab5-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Fallow",
+      "split": "held-out",
+      "equivalent": {
+        "lab5-4.txt": "lab5-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Fallow laboratory storage key?",
+      "relevant": [
+        "lab5-7.txt"
+      ],
+      "answer": "82",
+      "family": "Fallow",
+      "split": "held-out",
+      "equivalent": {
+        "lab5-4.txt": "lab5-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Fallow seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Fallow",
+      "split": "held-out",
+      "equivalent": {
+        "lab5-4.txt": "lab5-0.txt"
+      }
+    },
+    {
+      "category": "single",
+      "text": "Glenhaven departure code?",
+      "relevant": [
+        "lab6-1.txt"
+      ],
+      "answer": "Q651",
+      "family": "Glenhaven",
+      "split": "held-out",
+      "equivalent": {
+        "lab6-4.txt": "lab6-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Glenhaven laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab6-0.txt",
+        "lab6-1.txt"
+      ],
+      "answer": "U682 Q651",
+      "family": "Glenhaven",
+      "split": "held-out",
+      "equivalent": {
+        "lab6-4.txt": "lab6-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_6B?",
+      "relevant": [
+        "lab6-2.txt"
+      ],
+      "answer": "626",
+      "family": "Glenhaven",
+      "split": "held-out",
+      "equivalent": {
+        "lab6-4.txt": "lab6-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Glenhaven store spare cells? Return locker number.",
+      "relevant": [
+        "lab6-3.txt"
+      ],
+      "answer": "36",
+      "family": "Glenhaven",
+      "split": "held-out",
+      "equivalent": {
+        "lab6-4.txt": "lab6-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Glenhaven laboratory arrival code?",
+      "relevant": [
+        "lab6-0.txt"
+      ],
+      "answer": "U682",
+      "family": "Glenhaven",
+      "split": "held-out",
+      "equivalent": {
+        "lab6-4.txt": "lab6-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Glenhaven workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab6-5.txt",
+        "lab6-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Glenhaven",
+      "split": "held-out",
+      "equivalent": {
+        "lab6-4.txt": "lab6-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Glenhaven laboratory storage key?",
+      "relevant": [
+        "lab6-7.txt"
+      ],
+      "answer": "83",
+      "family": "Glenhaven",
+      "split": "held-out",
+      "equivalent": {
+        "lab6-4.txt": "lab6-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Glenhaven seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Glenhaven",
+      "split": "held-out",
+      "equivalent": {
+        "lab6-4.txt": "lab6-0.txt"
+      }
+    },
+    {
+      "category": "single",
+      "text": "Haven departure code?",
+      "relevant": [
+        "lab7-1.txt"
+      ],
+      "answer": "Q751",
+      "family": "Haven",
+      "split": "held-out",
+      "equivalent": {
+        "lab7-4.txt": "lab7-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Haven laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab7-0.txt",
+        "lab7-1.txt"
+      ],
+      "answer": "U782 Q751",
+      "family": "Haven",
+      "split": "held-out",
+      "equivalent": {
+        "lab7-4.txt": "lab7-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_7B?",
+      "relevant": [
+        "lab7-2.txt"
+      ],
+      "answer": "627",
+      "family": "Haven",
+      "split": "held-out",
+      "equivalent": {
+        "lab7-4.txt": "lab7-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Haven store spare cells? Return locker number.",
+      "relevant": [
+        "lab7-3.txt"
+      ],
+      "answer": "37",
+      "family": "Haven",
+      "split": "held-out",
+      "equivalent": {
+        "lab7-4.txt": "lab7-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Haven laboratory arrival code?",
+      "relevant": [
+        "lab7-0.txt"
+      ],
+      "answer": "U782",
+      "family": "Haven",
+      "split": "held-out",
+      "equivalent": {
+        "lab7-4.txt": "lab7-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Haven workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab7-5.txt",
+        "lab7-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Haven",
+      "split": "held-out",
+      "equivalent": {
+        "lab7-4.txt": "lab7-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Haven laboratory storage key?",
+      "relevant": [
+        "lab7-7.txt"
+      ],
+      "answer": "84",
+      "family": "Haven",
+      "split": "held-out",
+      "equivalent": {
+        "lab7-4.txt": "lab7-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Haven seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Haven",
+      "split": "held-out",
+      "equivalent": {
+        "lab7-4.txt": "lab7-0.txt"
+      }
+    },
+    {
+      "category": "single",
+      "text": "Isle departure code?",
+      "relevant": [
+        "lab8-1.txt"
+      ],
+      "answer": "Q851",
+      "family": "Isle",
+      "split": "held-out",
+      "equivalent": {
+        "lab8-4.txt": "lab8-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Isle laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab8-0.txt",
+        "lab8-1.txt"
+      ],
+      "answer": "U882 Q851",
+      "family": "Isle",
+      "split": "held-out",
+      "equivalent": {
+        "lab8-4.txt": "lab8-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_8B?",
+      "relevant": [
+        "lab8-2.txt"
+      ],
+      "answer": "628",
+      "family": "Isle",
+      "split": "held-out",
+      "equivalent": {
+        "lab8-4.txt": "lab8-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Isle store spare cells? Return locker number.",
+      "relevant": [
+        "lab8-3.txt"
+      ],
+      "answer": "38",
+      "family": "Isle",
+      "split": "held-out",
+      "equivalent": {
+        "lab8-4.txt": "lab8-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Isle laboratory arrival code?",
+      "relevant": [
+        "lab8-0.txt"
+      ],
+      "answer": "U882",
+      "family": "Isle",
+      "split": "held-out",
+      "equivalent": {
+        "lab8-4.txt": "lab8-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Isle workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab8-5.txt",
+        "lab8-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Isle",
+      "split": "held-out",
+      "equivalent": {
+        "lab8-4.txt": "lab8-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Isle laboratory storage key?",
+      "relevant": [
+        "lab8-7.txt"
+      ],
+      "answer": "85",
+      "family": "Isle",
+      "split": "held-out",
+      "equivalent": {
+        "lab8-4.txt": "lab8-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Isle seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Isle",
+      "split": "held-out",
+      "equivalent": {
+        "lab8-4.txt": "lab8-0.txt"
+      }
+    },
+    {
+      "category": "single",
+      "text": "Jasper departure code?",
+      "relevant": [
+        "lab9-1.txt"
+      ],
+      "answer": "Q951",
+      "family": "Jasper",
+      "split": "held-out",
+      "equivalent": {
+        "lab9-4.txt": "lab9-0.txt"
+      }
+    },
+    {
+      "category": "multi",
+      "text": "Jasper laboratory arrival and departure codes? Return both separated by a space.",
+      "relevant": [
+        "lab9-0.txt",
+        "lab9-1.txt"
+      ],
+      "answer": "U982 Q951",
+      "family": "Jasper",
+      "split": "held-out",
+      "equivalent": {
+        "lab9-4.txt": "lab9-0.txt"
+      }
+    },
+    {
+      "category": "identifier",
+      "text": "Port for AX_9B?",
+      "relevant": [
+        "lab9-2.txt"
+      ],
+      "answer": "629",
+      "family": "Jasper",
+      "split": "held-out",
+      "equivalent": {
+        "lab9-4.txt": "lab9-0.txt"
+      }
+    },
+    {
+      "category": "paraphrase",
+      "text": "Where does Jasper store spare cells? Return locker number.",
+      "relevant": [
+        "lab9-3.txt"
+      ],
+      "answer": "39",
+      "family": "Jasper",
+      "split": "held-out",
+      "equivalent": {
+        "lab9-4.txt": "lab9-0.txt"
+      }
+    },
+    {
+      "category": "redundant",
+      "text": "Jasper laboratory arrival code?",
+      "relevant": [
+        "lab9-0.txt"
+      ],
+      "answer": "U982",
+      "family": "Jasper",
+      "split": "held-out",
+      "equivalent": {
+        "lab9-4.txt": "lab9-0.txt"
+      }
+    },
+    {
+      "category": "conflict",
+      "text": "Jasper workshop color? If conflicting return UNKNOWN.",
+      "relevant": [
+        "lab9-5.txt",
+        "lab9-6.txt"
+      ],
+      "answer": "UNKNOWN",
+      "family": "Jasper",
+      "split": "held-out",
+      "equivalent": {
+        "lab9-4.txt": "lab9-0.txt"
+      }
+    },
+    {
+      "category": "limited",
+      "text": "Jasper laboratory storage key?",
+      "relevant": [
+        "lab9-7.txt"
+      ],
+      "answer": "86",
+      "family": "Jasper",
+      "split": "held-out",
+      "equivalent": {
+        "lab9-4.txt": "lab9-0.txt"
+      }
+    },
+    {
+      "category": "unsupported",
+      "text": "Jasper seaport depth?",
+      "relevant": [],
+      "answer": "UNKNOWN",
+      "family": "Jasper",
+      "split": "held-out",
+      "equivalent": {
+        "lab9-4.txt": "lab9-0.txt"
+      }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ pub enum Op {
     SelectCorpus,
     Retrieve(usize),
     FuseRanks,
+    RetrieveMemory,
     SelectEvidence,
     GenerateGrounded,
     ValidateCitations,
@@ -29,6 +30,7 @@ pub enum Type {
     Corpus,
     Candidates,
     Ranked,
+    VerifiedMemory,
     EvidenceSet,
     CitationReport,
     Value,
@@ -83,7 +85,11 @@ impl Graph {
                 .map(|&i| node(Op::Retrieve(i), vec![corpus], Type::Candidates))
                 .collect();
             let merged = node(Op::FuseRanks, list, Type::Ranked);
-            let evidence = node(Op::SelectEvidence, vec![merged], Type::EvidenceSet);
+            let mut context = vec![merged];
+            if d.memory {
+                context.push(node(Op::RetrieveMemory, vec![corpus], Type::VerifiedMemory));
+            }
+            let evidence = node(Op::SelectEvidence, context, Type::EvidenceSet);
             let mut inputs = vec![evidence];
             if d.policy == Policy::Grounded {
                 let generated = node(Op::GenerateGrounded, vec![evidence], Type::Text);
@@ -167,7 +173,9 @@ impl Graph {
                 {
                     Ranked
                 }
-                (Op::SelectEvidence, [Ranked]) => EvidenceSet,
+                (Op::RetrieveMemory, [Corpus]) if d.memory => VerifiedMemory,
+                (Op::SelectEvidence, [Ranked, VerifiedMemory]) if d.memory => EvidenceSet,
+                (Op::SelectEvidence, [Ranked]) if !d.memory => EvidenceSet,
                 (Op::GenerateGrounded, [EvidenceSet]) if d.policy == Policy::Grounded => {
                     calls += 1;
                     Text

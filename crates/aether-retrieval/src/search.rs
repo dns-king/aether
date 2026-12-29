@@ -124,7 +124,7 @@ pub struct Evidence {
     pub hit: Hit,
     pub chunk: Chunk,
 }
-fn terms(text: &str) -> impl Iterator<Item = String> + '_ {
+pub(crate) fn terms(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(|c: char| !c.is_alphanumeric() && !"_-.:".contains(c))
         .map(|s| s.trim_matches(['.', ':', '-']))
         .filter(|s| !s.is_empty())
@@ -132,9 +132,10 @@ fn terms(text: &str) -> impl Iterator<Item = String> + '_ {
 }
 type Postings = HashMap<String, Vec<(usize, usize, usize)>>;
 pub struct Index {
+    pub(crate) database: std::path::PathBuf,
     pub manifest: Manifest,
     pub chunks: Vec<Chunk>,
-    vectors: Vec<f32>,
+    pub(crate) vectors: Vec<f32>,
     postings: Postings,
     lengths: Vec<usize>,
     avg: f64,
@@ -215,6 +216,7 @@ impl Index {
         }
         let avg = total.max(1) as f64 / chunks.len().max(1) as f64;
         Ok(Self {
+            database: path.to_path_buf(),
             manifest,
             chunks,
             vectors,
@@ -396,6 +398,9 @@ pub struct Citations {
     pub covered: bool,
 }
 pub fn citations(answer: &str, ev: &[Evidence]) -> Citations {
+    check_labels(answer, ev.iter().map(|e| e.citation.as_str()).collect())
+}
+pub fn check_labels(answer: &str, labels: Vec<&str>) -> Citations {
     let (mut cited, mut invalid) = (vec![], vec![]);
     for part in answer.split('[').skip(1) {
         let Some((id, _)) = part.split_once(']') else {
@@ -403,7 +408,7 @@ pub fn citations(answer: &str, ev: &[Evidence]) -> Citations {
             continue;
         };
         let label = format!("[{id}]");
-        if ev.iter().any(|e| e.citation == label) {
+        if labels.contains(&label.as_str()) {
             cited.push(label)
         } else {
             invalid.push(label)

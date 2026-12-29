@@ -100,6 +100,8 @@ pub struct Retrieval<'a> {
     pub limits: ir::Limits,
     pub mode: ir::Mode,
     pub ask: bool,
+    pub context: Option<ir::context::Options>,
+    pub memory: Option<ir::memory::Request>,
 }
 impl Retrieval<'_> {
     pub fn run(
@@ -144,6 +146,7 @@ fn execute_request(
         d.deterministic_only = !r.ask;
         d.contract = Contract::JsonObject;
         d.retrieval = Some(r.mode);
+        d.memory = r.memory.is_some();
         d
     } else {
         route(q, c)
@@ -210,6 +213,10 @@ fn execute(
     let mut components: [Vec<ir::Hit>; 3] = Default::default();
     let mut hits = vec![];
     let mut selected = vec![];
+    let mut memory = ir::memory::Lookup::default();
+    let mut prepared = None;
+    let mut skip = false;
+    let mut labels = Vec::<String>::new();
     let validation = graph.validate(c, &tr.decision);
     tr.validation_ns = elapsed(start);
     tr.steps = graph
@@ -321,25 +328,69 @@ fn execute(
                     tr.retrieval.as_mut().unwrap().fusion_ns = t.elapsed().as_nanos();
                     json!(hits)
                 }
+                Op::RetrieveMemory => {
+                    let r = retrieval.context("missing corpus")?;
+                    let m = r.memory.as_ref().context("missing memory scope")?;
+                    reason = "Memory lookup failed";
+                    if let ir::memory::Scope::Corpus(name) = &m.scope {
+                        ensure!(name == &r.index.manifest.corpus, "scope mismatch")
+                    }
+                    memory = ir::memory::Store::open(&m.path)?.lookup(
+                        &m.scope,
+                        Some(r.index),
+                        q.input,
+                    )?;
+                    json!(memory)
+                }
                 Op::SelectEvidence => {
                     let r = retrieval.context("missing corpus")?;
-                    selected = r.index.select(&hits, &r.limits)?;
-                    if r.ask {
-                        let bytes = c
-                            .inference
-                            .context_length
-                            .saturating_sub(c.inference.max_output_tokens)
-                            .saturating_sub(128) as usize;
-                        ir::fit(q.input, &mut selected, bytes.min(c.graph.max_input_bytes));
+                    if r.context.is_some() || r.memory.is_some() {
+                        reason = "Context settings or prompt budget rejected";
+                        state = Status::Rejected;
+                        let opt = r.context.clone().unwrap_or_default();
+                        let s = r.index.optimize(
+                            &hits,
+                            q.input,
+                            &r.limits,
+                            ir::context::Budget {
+                                capacity: c.inference.context_length as usize,
+                                reserve: c.inference.max_output_tokens as usize,
+                                max_bytes: c.graph.max_input_bytes,
+                            },
+                            &opt,
+                            std::mem::take(&mut memory),
+                        )?;
+                        selected = s.documents;
+                        skip = s.report.abstain;
+                        prepared = Some(s.prompt);
+                        labels.extend(
+                            s.references
+                                .iter()
+                                .filter_map(|v| v["citation"].as_str().map(str::to_owned)),
+                        );
+                        tr.retrieval.as_mut().unwrap().evidence_ns = t.elapsed().as_nanos();
+                        json!({"mode":r.mode,"evidence":selected,"memory":s.references,"context":s.report,"insufficient_evidence":skip,"generation_avoided":r.ask&&skip})
+                    } else {
+                        selected = r.index.select(&hits, &r.limits)?;
+                        if r.ask {
+                            let bytes =
+                                c.inference
+                                    .context_length
+                                    .saturating_sub(c.inference.max_output_tokens)
+                                    .saturating_sub(128) as usize;
+                            ir::fit(q.input, &mut selected, bytes.min(c.graph.max_input_bytes));
+                        }
+                        r.index.verify(&selected)?;
+                        tr.retrieval.as_mut().unwrap().evidence_ns = t.elapsed().as_nanos();
+                        json!({"mode":r.mode,"evidence":selected,"insufficient_evidence":selected.is_empty()})
                     }
-                    r.index.verify(&selected)?;
-                    tr.retrieval.as_mut().unwrap().evidence_ns = t.elapsed().as_nanos();
-                    json!({"mode":r.mode,"evidence":selected,"insufficient_evidence":selected.is_empty()})
                 }
-                Op::GenerateGrounded if selected.is_empty() => Value::Null,
+                Op::GenerateGrounded if skip || (selected.is_empty() && labels.is_empty()) => {
+                    Value::Null
+                }
                 Op::ValidateCitations => {
                     let answer = &values[deps[1]];
-                    json!({"answer":answer,"citations":answer.as_str().map(|s|ir::citations(s,&selected))})
+                    json!({"answer":answer,"citations":answer.as_str().map(|s|ir::check_labels(s,selected.iter().map(|e|e.citation.as_str()).chain(labels.iter().map(String::as_str)).collect()))})
                 }
                 Op::EvidenceResult => {
                     let mut data = values[deps[0]].clone();
@@ -352,7 +403,9 @@ fn execute(
                     let prompt;
                     let input = if node.op == Op::GenerateGrounded {
                         evidence = Some(values[deps[0]].clone());
-                        prompt = ir::prompt(q.input, &selected);
+                        prompt = prepared
+                            .take()
+                            .unwrap_or_else(|| ir::prompt(q.input, &selected));
                         &prompt
                     } else if node.op == Op::Explain {
                         let value = &values[deps[0]];

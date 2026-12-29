@@ -247,7 +247,7 @@ fn chunks(doc: &Document, s: &str, c: &Settings, p: Provider, limit: usize) -> R
     }
     Ok(out)
 }
-fn link(md: &fs::Metadata) -> bool {
+pub(crate) fn link(md: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

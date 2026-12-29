@@ -49,6 +49,18 @@ pub struct Query {
     json: bool,
     #[arg(long)]
     trace: bool,
+    #[arg(long,value_parser=["legacy","top-k","cost","mmr","knapsack","adaptive"])]
+    context_policy: Option<String>,
+    #[arg(long,value_parser=["descending","ascending","source","shuffle"])]
+    order: Option<String>,
+    #[arg(long,value_parser=["historical-v1","compact-v1"])]
+    template: Option<String>,
+    #[arg(long)]
+    context_settings: Option<PathBuf>,
+    #[arg(long)]
+    memory_scope: Option<String>,
+    #[arg(long, visible_alias = "scope-id", requires = "memory_scope")]
+    project: Option<String>,
     question: String,
 }
 pub struct Local {
@@ -56,7 +68,7 @@ pub struct Local {
     pub model: String,
     pub weights: Option<PathBuf>,
 }
-fn guarded<T>(c: &Config, f: impl FnOnce() -> Result<T>) -> Result<T> {
+pub(super) fn guarded<T>(c: &Config, f: impl FnOnce() -> Result<T>) -> Result<T> {
     let (value, resources) = aether_telemetry::monitored_with_snapshot(
         c,
         |_| Ok(()),
@@ -84,7 +96,7 @@ fn info(path: &Path) -> Result<serde_json::Value> {
     )
 }
 impl Local {
-    fn path(&self, name: &str) -> Result<PathBuf> {
+    pub(super) fn path(&self, name: &str) -> Result<PathBuf> {
         ensure!(
             !name.is_empty()
                 && name.len() <= 80
@@ -213,6 +225,8 @@ impl Local {
             let index = ir::Index::open(&path, provider.as_deref())?;
             ensure!(index.manifest.corpus == q.index, "incorrect corpus");
             let request = exec::Retrieval {
+                context: q.options()?,
+                memory: self.memory(q)?,
                 index: &index,
                 provider: provider.as_deref(),
                 limits,
@@ -248,6 +262,12 @@ impl Local {
                 println!("{body}")
             } else {
                 if let Some(out) = &result.output {
+                    if let Some(report) = out.get("context") {
+                        eprintln!("{report}")
+                    }
+                    if let Some(items) = out.get("memory") {
+                        println!("Memory references {items}")
+                    }
                     if out["insufficient_evidence"] == true {
                         println!("Insufficient evidence.")
                     }
@@ -286,6 +306,115 @@ impl Local {
                 result.status == exec::Status::Completed,
                 "{}",
                 result.trace.reason.unwrap_or("retrieval incomplete")
+            );
+            Ok(())
+        })
+    }
+}
+
+#[derive(Subcommand)]
+pub enum Inspect {
+    Inspect(Query),
+    Compare(Query),
+}
+impl Query {
+    fn options(&self) -> Result<Option<ir::context::Options>> {
+        if self.context_settings.is_none()
+            && self.context_policy.is_none()
+            && self.order.is_none()
+            && self.template.is_none()
+            && self.memory_scope.is_none()
+        {
+            return Ok(None);
+        }
+        let mut opt: ir::context::Options = if let Some(path) = &self.context_settings {
+            serde_json::from_slice(&fs::read(path)?)?
+        } else {
+            Default::default()
+        };
+        if let Some(v) = &self.context_policy {
+            opt.policy = serde_json::from_value(json!(v))?
+        }
+        if let Some(v) = &self.template {
+            opt.template = serde_json::from_value(json!(v))?
+        }
+        if let Some(v) = &self.order {
+            opt.order = serde_json::from_value(json!(v))?
+        }
+        Ok(Some(opt))
+    }
+}
+impl Local {
+    fn memory(&self, q: &Query) -> Result<Option<ir::memory::Request>> {
+        let Some(name) = &q.memory_scope else {
+            return Ok(None);
+        };
+        let id = if name == "corpus" {
+            ensure!(q.project.is_none(), "corpus follows selected index");
+            Some(q.index.as_str())
+        } else {
+            q.project.as_deref()
+        };
+        Ok(Some(ir::memory::Request {
+            scope: ir::memory::Scope::parse(name, id)?,
+            path: self.dir.join("memory/records.sqlite"),
+        }))
+    }
+    pub fn inspect(&self, cmd: &Inspect, c: &Config, cancel: &Cancellation) -> Result<()> {
+        use ir::context::{Budget, Policy::*};
+        let (Inspect::Inspect(q) | Inspect::Compare(q)) = cmd;
+        let start = Instant::now();
+        let end = exec::deadline(c, start);
+        guarded(c, || {
+            let mut l: ir::Limits = if let Some(f) = &q.limits {
+                serde_json::from_slice(&fs::read(f)?)?
+            } else {
+                Default::default()
+            };
+            if let Some(k) = q.top_k {
+                l.top_k = k
+            }
+            l.validate()?;
+            let provider = self.provider(q.mode.dense())?;
+            let idx = ir::Index::open(&self.path(&q.index)?, provider.as_deref())?;
+            ensure!(idx.manifest.corpus == q.index, "corpus mismatch");
+            let mut timing = ir::Times::default();
+            let hits = idx.rank(q.mode, &q.question, provider.as_deref(), &l, &mut timing)?;
+            let mem = if let Some(m) = self.memory(q)? {
+                ir::memory::Store::open(&m.path)?.lookup(&m.scope, Some(&idx), &q.question)?
+            } else {
+                Default::default()
+            };
+            let mut opt = q.options()?.unwrap_or_default();
+            let policies = if matches!(cmd, Inspect::Compare(_)) {
+                vec![Legacy, TopK, Cost, Mmr, Knapsack, Adaptive]
+            } else {
+                vec![opt.policy]
+            };
+            let mut reports = vec![];
+            for policy in policies {
+                ensure!(
+                    !cancel.requested() && Instant::now() < end,
+                    "inspection cancelled or timed out"
+                );
+                opt.policy = policy;
+                let s = idx.optimize(
+                    &hits,
+                    &q.question,
+                    &l,
+                    Budget {
+                        capacity: c.inference.context_length as usize,
+                        reserve: c.inference.max_output_tokens as usize,
+                        max_bytes: c.graph.max_input_bytes,
+                    },
+                    &opt,
+                    mem.clone(),
+                )?;
+                reports.push(json!({"selection":s.report,"mapping":s.documents.iter().map(|e|(&e.citation,&e.chunk.id)).collect::<Vec<_>>(),"memory":s.references}));
+            }
+            println!(
+                "{}",
+                json!({"generation_calls":0,"timing":timing,"reports":reports})
             );
             Ok(())
         })

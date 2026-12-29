@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 #[cfg(feature = "semantic-search")]
 mod adapter;
+pub mod context;
 mod embedding;
+pub mod memory;
 mod search;
 mod storage;
 pub use embedding::*;
