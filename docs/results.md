@@ -280,3 +280,81 @@ All 21 deterministic answers passed strict scoring. Twelve responses per conditi
 In paired regression run `8e9db77a-2c83-4448-a733-0b4350a5ab68`, the model received the final statistic and a one-sentence instruction. All three selective repetitions of the same mean task completed in 18 tokens each under the unchanged 64-token limit. Each made one generation, retained the computed mean of 12 and described it as the average. Direct inference hit the limit in all three repetitions. This checks completion on one repeated prompt. Explanation quality remains outside strict scoring.
 
 Across 57 pairs, direct and selective execution used 57 and 36 calls, 2204 and 1112 generated tokens, and 250.634 and 133.016 seconds respectively. Strict matches were 12/45 and 30/45. Six selective responses still reached the generation limit on other tasks. No selective hybrid result was partial. Direct output lengths also changed from the previous run, so the overall timing and token differences cannot be attributed solely to the prompt change.
+
+## Local retrieval
+
+On 29 December 2026 the Windows CPU release build used the [pinned adapter and local MiniLM checkpoint](retrieval.md) with 384-dimensional normalized FP32 embeddings and batches of four. The [protocol](benchmarking.md#local-retrieval-experiments) fixes candidate depth at 20 and uses equal reciprocal rank weights with k = 60. One run used 120 synthetic documents, one chunk each. The comparisons below are exploratory. Topics share templates and the data do not represent arbitrary repositories.
+
+### Ranking
+
+All 292 rankings used zero generation calls. Quality averages cover 65 positive questions. Latency includes all 73 questions. The last three columns show median query embedding, median ranking and p95 ranking time in milliseconds. The process shared a resident index and peaked at a sampled 128.92 MiB.
+
+| Method | R@1 | R@3 | R@5 | R@10 | P@5 | MRR | nDCG@5 | Embed | Median | p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| BM25 | .6250 | .7058 | .8019 | .9538 | .3354 | .8373 | .8373 | 0 | .0104 | .0391 |
+| Dense | .7019 | .8750 | .9250 | 1 | .3600 | .9333 | .9505 | 11.56 | 11.66 | 16.50 |
+| BM25 + dense | .7173 | .8288 | .9096 | 1 | .3569 | .9296 | .9417 | 11.19 | 11.25 | 16.49 |
+| Both + identifiers | .6404 | .8288 | .9096 | .9846 | .3569 | .8904 | .9133 | 11.40 | 11.54 | 17.41 |
+
+| MRR by family (13 each) | BM25 | Dense | Two lists | Three lists |
+|---|---:|---:|---:|---:|
+| Keyword | 1 | 1 | 1 | .8846 |
+| Identifier | 1 | .7051 | 1 | 1 |
+| Paraphrase | .2249 | .9615 | .6866 | .6442 |
+| Mixed | .9615 | 1 | .9615 | .9231 |
+| Ambiguous | 1 | 1 | 1 | 1 |
+
+BM25 returned candidates on one of eight unsupported questions. Each dense method returned candidates on all eight. Dense search had the highest measured MRR and paraphrase recall at five (1 versus .3846 for BM25). Adding identifiers moved the right document from first to second on three keyword queries about timers, cables and gateways. The third list can reward shared technical terms while filtering a frequent station name. The three lists also lost ground on mixed questions and paraphrases. No thresholds or weights were tuned on these outcomes.
+
+### Incremental indexing
+
+| Phase | Time (ms) | Embedded | Reused | SQLite bytes |
+|---|---:|---:|---:|---:|
+| Initial | 1667.58 | 120 | 0 | 598016 |
+| Unchanged | 37.56 | 0 | 120 | 598016 |
+| Edit 12 | 223.79 | 12 | 108 | 602112 |
+| Add one | 104.64 | 1 | 120 | 606208 |
+| Delete it | 58.80 | 0 | 120 | 606208 |
+
+Compared with initial construction, editing 12 files avoided 108 embeddings and took 86.6% less elapsed time in this single sequence. Deletion retained allocated pages. The sampled process peak was 130.73 MiB.
+
+### Resident hybrid scaling
+
+Model initialization took 294.87 ms once. Each size used one first query and 30 distinct warm queries. All latency columns are milliseconds. Tail estimates are unstable at these sample counts.
+
+| Chunks | Build (s) | Docs/s | Embeddings/s during encoding | Vector bytes | SQLite bytes | Reopen | First | Median | p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | .490 | 204.1 | 234.6 | 153600 | 495616 | 1.79 | 8.99 | 7.94 | 11.31 |
+| 1000 | 5.325 | 187.8 | 207.8 | 1536000 | 4681728 | 17.62 | 15.46 | 10.40 | 14.71 |
+| 10000 | 52.106 | 191.9 | 211.7 | 15360000 | 46522368 | 270.01 | 14.52 | 16.29 | 23.50 |
+
+At 10,000 chunks, scanning took 3.18 s, chunking 1.41 s, embedding 47.25 s and persistence .28 s. Median query embedding took 11.96 ms, lexical ranking 1.23 ms, similarity 2.97 ms, top-k .36 ms, fusion .018 ms and evidence selection with verification .017 ms. Component medians need not sum to the median total. The sampled AETHER peak across sizes was 158.20 MiB with at least 4855 MiB available at sample times. Fresh CLI commands must also pay startup and reopening costs. These short synthetic records do not predict long-document throughput.
+
+Windows process counters in separate one-query CLI launches against the 120-document index reported peak working sets of 17.57 MiB (lexical), 194.39 MiB (dense), 194.31 MiB (two lists) and 194.31 MiB (three lists). These include startup. The periodic sampler can miss short-lived peaks. A fresh process found the edited records and no identifier match for the deleted file. Dense neighbours for the deleted term still existed, but all referenced current files.
+
+### Grounded answers
+
+The CPU comparison used Ollama 0.40.25, `llama3.2:3b` Q4_K_M (digest `a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72`), context 2048, temperature zero, seed 42 and a 48-token limit. All 57 measured calls completed with the model resident before and after each call. The table excludes warm-up. Times are totals for 15 questions per arm. Direct preparation includes no search. Oracle skips generation on the three unsupported questions.
+
+| Condition | Source hits / 12 | Strict facts / 12 | Strict total / 15 | Calls | Prompt / output tokens | Preparation (ms) | Generation (s) | Total (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Direct | 0 | 0 | 0 | 15 | 736 / 45 | 0.07 | 8.60 | 8.60 |
+| BM25 | 12 | 4 | 7 | 15 | 4561 / 109 | 1.40 | 45.79 | 45.80 |
+| Three lists | 12 | 7 | 10 | 15 | 4572 / 104 | 170.44 | 38.51 | 38.68 |
+| Oracle control | 12 | 12 | 15 | 12 | 1586 / 96 | 0.21 | 14.40 | 14.40 |
+
+Both search arms supplied five passages and cited the relevant first passage on every answerable question. Each returned valid identifiers on 15/15 questions, including all three without support. Oracle supplied one passage per answerable question and had 12/12 valid references. No arm invented a bracket identifier. BM25 missed eight strict answers despite finding the source. Seven were UNKNOWN with a citation and one contained the right code in a sentence. All five three-list misses were UNKNOWN with a citation.
+
+Strict answer scoring removes recognized references. The separate abstention counter requires bare `UNKNOWN`. Both retrieval arms earned three answer matches on unsupported questions with cited UNKNOWN but zero bare abstentions. Direct returned punctuated variants on all 15 and earned no strict matches. Only oracle recorded three correct bare abstentions. All arms recorded zero incorrect bare abstentions. The incorrect non-abstention proxy was 15/15 direct, 8/15 BM25, 5/15 three lists and 0/15 oracle. It overstates factual fabrication because of formatting. Neither a valid label nor an exact answer proves semantic grounding.
+
+The sampled AETHER peak was 131.18 MiB. AETHER plus candidate Ollama processes peaked at 3133.63 MiB with a minimum 2082.34 MiB available. Attribution was partial. One small rotating comparison cannot establish a latency advantage or isolate the effect of passage order.
+
+### Multilingual probe
+
+With local `intfloat/multilingual-e5-small` the dense first result matched 14 of 16 labels across six documents. Same-language searches matched 6/6 (one each for English, German, Spanish, Greek, Japanese and Hebrew). English to each other language matched 5/5. The reverse direction matched 3/5, missing Greek and Hebrew. Each direction had one query per language pair. Dense MRR was .9167 and median ranking took 34.53 ms. Initialization took 2.65 s and the sampled process peak was 1037.86 MiB. Both fusion variants matched 8/16 at rank one. The generic lexical tokenizer matched 6/16 and is a weak multilingual control. No general language ranking follows from these examples.
+
+### Reproduction and checks
+
+The release measurements used the source tree based on `fd288478d49ec9423223c0b4553014702c39a825` with local changes. Source SHA-256 was `ec1d068a7e337828bd0f669d40f80137e30af99859902d0e8315d02f035bb728` and executable SHA-256 was `9dc5752d52ac36514cd6e37953ec3f6f279f9e9552c0d4d0670bcd8ca4cf750b`. The [retrieval guide](retrieval.md) identifies the provider and checkpoints. Independent checks recomputed ranking metrics, checked SQLite integrity and vector lengths, norms and checksums, and reconciled QA scores and token totals with individual records.
+
+The lightweight regression matched all 77 routing cases and 40 checked deterministic outputs. A real chat passed. All three measured direct smoke calls completed and two passed the strict checks. The remaining answer included 227 with explanatory text.

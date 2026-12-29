@@ -1,6 +1,7 @@
 use crate::*;
 use aether_core::Config;
 use aether_inference::{Cancellation, State};
+use aether_retrieval as ir;
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -32,6 +33,8 @@ pub struct Step {
 }
 #[derive(Serialize)]
 pub struct Trace {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retrieval: Option<ir::Times>,
     pub request_id: String,
     pub graph_id: String,
     pub decision: Decision,
@@ -88,11 +91,67 @@ pub fn run(
     cancel: &Cancellation,
     infer: &mut Infer<'_>,
 ) -> Execution {
-    let start = Instant::now();
-    let decision = route(q, c);
-    let routing_ns = elapsed(start);
+    execute_request(q, c, cancel, infer, None, Instant::now())
+}
+
+pub struct Retrieval<'a> {
+    pub index: &'a ir::Index,
+    pub provider: ir::Provider<'a>,
+    pub limits: ir::Limits,
+    pub mode: ir::Mode,
+    pub ask: bool,
+}
+impl Retrieval<'_> {
+    pub fn run(
+        &self,
+        text: &str,
+        c: &Config,
+        cancel: &Cancellation,
+        infer: &mut Infer<'_>,
+        start: Instant,
+    ) -> Execution {
+        execute_request(TaskRequest::text(text), c, cancel, infer, Some(self), start)
+    }
+}
+fn execute_request(
+    q: TaskRequest<'_>,
+    c: &Config,
+    cancel: &Cancellation,
+    infer: &mut Infer<'_>,
+    retrieval: Option<&Retrieval<'_>>,
+    start: Instant,
+) -> Execution {
+    let route_start = Instant::now();
+    let decision = if let Some(r) = retrieval {
+        let mut d = if r.ask {
+            router::decision(
+                Intent::Grounded,
+                Policy::Grounded,
+                Evidence::Explicit,
+                "ask",
+                "Explicit grounded request",
+            )
+        } else {
+            router::decision(
+                Intent::Search,
+                Policy::Search,
+                Evidence::Explicit,
+                "search",
+                "Explicit corpus search",
+            )
+        };
+        d.expected_calls = u32::from(r.ask);
+        d.deterministic_only = !r.ask;
+        d.contract = Contract::JsonObject;
+        d.retrieval = Some(r.mode);
+        d
+    } else {
+        route(q, c)
+    };
+    let routing_ns = elapsed(route_start);
     let id = Uuid::new_v4().to_string();
     let mut trace = Trace {
+        retrieval: retrieval.map(|_| ir::Times::default()),
         request_id: id.clone(),
         graph_id: format!("{id}/0"),
         decision,
@@ -117,7 +176,15 @@ pub fn run(
         let t = Instant::now();
         let graph = Graph::build(&trace.decision).expect("router builds a supported graph");
         trace.construction_ns = elapsed(t);
-        execute(&graph, q, c, cancel, infer, deadline(c, start), &mut trace)
+        execute(
+            &graph,
+            q,
+            c,
+            cancel,
+            (infer, retrieval),
+            deadline(c, start),
+            &mut trace,
+        )
     } else {
         trace.reason = Some(trace.decision.reason);
         None
@@ -134,11 +201,15 @@ fn execute(
     q: TaskRequest<'_>,
     c: &Config,
     cancel: &Cancellation,
-    infer: &mut Infer<'_>,
+    services: (&mut Infer<'_>, Option<&Retrieval<'_>>),
     end: Instant,
     tr: &mut Trace,
 ) -> Option<Value> {
     let start = Instant::now();
+    let (infer, retrieval) = services;
+    let mut components: [Vec<ir::Hit>; 3] = Default::default();
+    let mut hits = vec![];
+    let mut selected = vec![];
     let validation = graph.validate(c, &tr.decision);
     tr.validation_ns = elapsed(start);
     tr.steps = graph
@@ -221,9 +292,69 @@ fn execute(
                     ensure!(k.accepts(v), "wrong output type");
                     v.clone()
                 }
-                Op::Infer | Op::Explain => {
+                Op::SelectCorpus => {
+                    let r = retrieval.context("missing corpus")?;
+                    state = Status::Rejected;
+                    reason = "Invalid retrieval settings or inspection limit";
+                    r.limits.validate()?;
+                    ensure!(
+                        r.index.chunks.len() <= r.limits.inspected && q.input.len() <= 8192,
+                        "query budget"
+                    );
+                    json!({"corpus":r.index.manifest.corpus,"fingerprint":r.index.manifest.fingerprint})
+                }
+                Op::Retrieve(i) => {
+                    let r = retrieval.context("missing corpus")?;
+                    reason = "Retrieval failed; check query and compatible model";
+                    components[i] = r.index.component(
+                        i,
+                        q.input,
+                        r.provider,
+                        &r.limits,
+                        tr.retrieval.as_mut().unwrap(),
+                    )?;
+                    json!(components[i])
+                }
+                Op::FuseRanks => {
+                    let r = retrieval.context("missing corpus")?;
+                    hits = ir::fuse(&components, r.mode, &r.limits)?;
+                    tr.retrieval.as_mut().unwrap().fusion_ns = t.elapsed().as_nanos();
+                    json!(hits)
+                }
+                Op::SelectEvidence => {
+                    let r = retrieval.context("missing corpus")?;
+                    selected = r.index.select(&hits, &r.limits)?;
+                    if r.ask {
+                        let bytes = c
+                            .inference
+                            .context_length
+                            .saturating_sub(c.inference.max_output_tokens)
+                            .saturating_sub(128) as usize;
+                        ir::fit(q.input, &mut selected, bytes.min(c.graph.max_input_bytes));
+                    }
+                    r.index.verify(&selected)?;
+                    tr.retrieval.as_mut().unwrap().evidence_ns = t.elapsed().as_nanos();
+                    json!({"mode":r.mode,"evidence":selected,"insufficient_evidence":selected.is_empty()})
+                }
+                Op::GenerateGrounded if selected.is_empty() => Value::Null,
+                Op::ValidateCitations => {
+                    let answer = &values[deps[1]];
+                    json!({"answer":answer,"citations":answer.as_str().map(|s|ir::citations(s,&selected))})
+                }
+                Op::EvidenceResult => {
+                    let mut data = values[deps[0]].clone();
+                    if deps.len() > 1 {
+                        data["generation"] = values[deps[1]].clone()
+                    }
+                    data
+                }
+                Op::Infer | Op::Explain | Op::GenerateGrounded => {
                     let prompt;
-                    let input = if node.op == Op::Explain {
+                    let input = if node.op == Op::GenerateGrounded {
+                        evidence = Some(values[deps[0]].clone());
+                        prompt = ir::prompt(q.input, &selected);
+                        &prompt
+                    } else if node.op == Op::Explain {
                         let value = &values[deps[0]];
                         evidence = Some(value.clone());
                         let operation = match &tr.decision.prepared {
@@ -349,6 +480,9 @@ fn execute(
         ) && let Some(v) = evidence
         {
             tr.status = Status::Partial;
+            if retrieval.is_some() {
+                return Some(v);
+            }
             return Some(json!({"result":v,"explanation":null}));
         }
         return None;
@@ -462,7 +596,7 @@ mod tests {
                 q,
                 &c,
                 &Cancellation::default(),
-                &mut |_, _| unreachable!(),
+                (&mut |_, _| unreachable!(), None),
                 deadline(&c, Instant::now()),
                 &mut tr,
             );
@@ -485,7 +619,7 @@ mod tests {
                 q,
                 &c,
                 &Cancellation::default(),
-                &mut |_, _| unreachable!(),
+                (&mut |_, _| unreachable!(), None),
                 Instant::now(),
                 &mut tr,
             );

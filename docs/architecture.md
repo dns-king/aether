@@ -5,6 +5,7 @@
 | aether-core | Typed configuration, source precedence and validation |
 | aether-inference | Backend trait, runtime request and response types, Ollama adapter |
 | aether-telemetry | Derived metrics, system inventory, resource sampler |
+| aether-retrieval | Corpus scanning, SQLite snapshots, embedding provider, ranking, evidence and references |
 | aether-execution | Task grammar, typed tools, contracts, dependency graphs and traces |
 | aether-bench | Workload validation, monitored execution, artifacts, statistics and Markdown |
 | aether-cli | PowerShell-friendly commands, diagnostics, exit status and user overrides |
@@ -96,3 +97,11 @@ Defaults allow 32 nodes, 64 edges, depth 8 counting the source, 4096 work units,
 Each plan allows zero or one generation. Model initialization is lazy for ordinary tasks. Generation uses the shared engine, resource admission, remaining deadline, token reservation and session controls. Direct mode passes the original text. Hybrid mode sends a compact operation description and computed evidence. For a scalar statistic, the model receives the final value and metric name with a request for one sentence, capped in the prompt at the smaller of 20 words and one third of the token allowance, rounded down with a minimum of one word. This is a length hint. The engine enforces the original token limit and makes no retry. A failed or unavailable explanation can return a partial object with a null explanation and nonzero exit. The model's text remains untrusted. Graph execution buffers the response even with streaming transport. Use `infer --stream` for incremental terminal output.
 
 Traces include IDs, the rule and evidence, decisions, typed dependencies, execution order, statuses, monotonic durations, charged bytes and work units, attempts and reported tokens. Zero calls means zero generated tokens. An attempted call without final usage has unknown tokens. Regular traces exclude raw prompts and intermediate values. The CLI's separate output and local benchmark artifacts can contain sensitive data.
+
+## Retrieval graphs
+
+Explicit `search` and `ask` commands select a named snapshot. Ordinary routing has no implicit access to it. The CLI performs resource admission, prepares the optional provider and opens the index. The retrieval crate owns the provider trait and model compatibility checks. Only its feature-gated adapter imports VECTRA. See [storage and scoring](retrieval.md).
+
+The sequential executor selects the corpus, runs the requested retrievers, fuses multiple ranked lists and selects bounded evidence. Search returns that evidence directly. A grounded graph can instead generate once and validate references. Empty evidence skips generation. Traces distinguish retrieval, embedding and generation work. Citation labels resolve against the evidence that actually fit the prompt.
+
+Graph validation and execution limits still apply. Retrieval also limits inspected chunks, candidates, passages per source and evidence bytes. Cancellation and deadlines are cooperative. A synchronous embedding call or database operation may finish before the next check. Sampled memory admission cannot guarantee a peak ceiling.

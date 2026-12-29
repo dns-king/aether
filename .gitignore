@@ -5,3 +5,6 @@
 *.db
 *.sqlite*
 *.tmp
+
+/.aether/
+*.safetensors

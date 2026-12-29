@@ -74,3 +74,9 @@ These experiments use `<experiment>-<UUID>` directories with a separate schema. 
 - Selective inference rows join the plan by sequence and task index. Inference diagnostics and sampled resources are null when no generation was required. `pairs.jsonl` records each finished pair, including condition order and signed selective minus direct wall time. The shared cumulative budget includes the warm-up. Group comparisons exclude it. Categories and dataset splits overlap the overall totals.
 
 A crash may leave a running manifest and an unmatched row. Read only complete lines. Check the status, paired sequence and planned counts before using any reduction. Local plans contain prompts and expected answers. Raw rows may include generated text, resource information or errors. Keep them private.
+
+## Retrieval artifacts
+
+Each experiment gets its own directory. Retain `manifest.json` for status, source, executable, dependency and dataset identity, `configuration.json` and `environment.json` for settings and hardware, and `queries.json` for the evaluation order and labels. Check `requests.jsonl` by row type before counting queries. It also contains build or setup records. Compare the measurements with `summary.json` only for completed runs. Grounded runs include backend identity and admission records. Resource samples can miss transient peaks.
+
+SQLite snapshots and generated corpus directories are local experimental inputs and outputs. Keep the entire run private by default. Paths, text, responses, hardware identifiers and diagnostics can be sensitive. Publish reviewed aggregate results separately. Logical FP32 vector bytes equal chunks times dimension times four. SQLite size also includes text, metadata and possible free pages. Process working set includes other allocations and mapped pages.

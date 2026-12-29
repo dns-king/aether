@@ -16,6 +16,8 @@ pub enum Intent {
     Summarization,
     General,
     Hybrid,
+    Search,
+    Grounded,
     Unknown,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
@@ -24,6 +26,8 @@ pub enum Policy {
     Deterministic,
     Direct,
     Hybrid,
+    Search,
+    Grounded,
     Clarify,
     Rejected,
 }
@@ -62,6 +66,8 @@ impl<'a> TaskRequest<'a> {
 }
 #[derive(Debug, Serialize)]
 pub struct Decision {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retrieval: Option<aether_retrieval::Mode>,
     pub intent: Intent,
     pub policy: Policy,
     pub evidence: Evidence,
@@ -80,7 +86,7 @@ impl Decision {
         !matches!(self.policy, Policy::Clarify | Policy::Rejected)
     }
 }
-fn decision(
+pub(crate) fn decision(
     intent: Intent,
     policy: Policy,
     evidence: Evidence,
@@ -88,6 +94,7 @@ fn decision(
     reason: &'static str,
 ) -> Decision {
     Decision {
+        retrieval: None,
         intent,
         policy,
         evidence,

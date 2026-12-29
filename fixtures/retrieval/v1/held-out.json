@@ -1,0 +1,588 @@
+[
+  {
+    "text": "Mavora charge reserve",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-battery.md"
+    ]
+  },
+  {
+    "text": "ReserveCell_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-battery.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers backup power packs running flat?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-battery.md"
+    ]
+  },
+  {
+    "text": "Dorven battery guide to backup power packs running flat",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-battery.md"
+    ]
+  },
+  {
+    "text": "charge reserve",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-battery.md",
+      "notes/kestrel-battery.md",
+      "notes/pelion-battery.md",
+      "notes/dorven-battery.md",
+      "notes/nembus-battery.md",
+      "notes/istral-battery.md",
+      "notes/rovan-battery.md",
+      "notes/cabria-battery.md"
+    ]
+  },
+  {
+    "text": "Mavora purification filters",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-water.md"
+    ]
+  },
+  {
+    "text": "CleanTank_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-water.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers making stored liquid safe to drink?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-water.md"
+    ]
+  },
+  {
+    "text": "Dorven water guide to making stored liquid safe to drink",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-water.md"
+    ]
+  },
+  {
+    "text": "purification filters",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-water.md",
+      "notes/kestrel-water.md",
+      "notes/pelion-water.md",
+      "notes/dorven-water.md",
+      "notes/nembus-water.md",
+      "notes/istral-water.md",
+      "notes/rovan-water.md",
+      "notes/cabria-water.md"
+    ]
+  },
+  {
+    "text": "Mavora historical files",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-archive.md"
+    ]
+  },
+  {
+    "text": "RecordExpiry_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-archive.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers expiry of saved records?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-archive.md"
+    ]
+  },
+  {
+    "text": "Dorven archive guide to expiry of saved records",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-archive.md"
+    ]
+  },
+  {
+    "text": "historical files",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-archive.md",
+      "notes/kestrel-archive.md",
+      "notes/pelion-archive.md",
+      "notes/dorven-archive.md",
+      "notes/nembus-archive.md",
+      "notes/istral-archive.md",
+      "notes/rovan-archive.md",
+      "notes/cabria-archive.md"
+    ]
+  },
+  {
+    "text": "Mavora distributed timers",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-clock.md"
+    ]
+  },
+  {
+    "text": "ClockSync_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-clock.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers keeping local timepieces in agreement?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-clock.md"
+    ]
+  },
+  {
+    "text": "Dorven clock guide to keeping local timepieces in agreement",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-clock.md"
+    ]
+  },
+  {
+    "text": "distributed timers",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-clock.md",
+      "notes/kestrel-clock.md",
+      "notes/pelion-clock.md",
+      "notes/dorven-clock.md",
+      "notes/nembus-clock.md",
+      "notes/istral-clock.md",
+      "notes/rovan-clock.md",
+      "notes/cabria-clock.md"
+    ]
+  },
+  {
+    "text": "Mavora processor temperature",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-cooling.md"
+    ]
+  },
+  {
+    "text": "ThermalGuard_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-cooling.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers preventing chips from overheating?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-cooling.md"
+    ]
+  },
+  {
+    "text": "Dorven cooling guide to preventing chips from overheating",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-cooling.md"
+    ]
+  },
+  {
+    "text": "processor temperature",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-cooling.md",
+      "notes/kestrel-cooling.md",
+      "notes/pelion-cooling.md",
+      "notes/dorven-cooling.md",
+      "notes/nembus-cooling.md",
+      "notes/istral-cooling.md",
+      "notes/rovan-cooling.md",
+      "notes/cabria-cooling.md"
+    ]
+  },
+  {
+    "text": "Mavora outbound vessels",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-cargo.md"
+    ]
+  },
+  {
+    "text": "FreightDock_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-cargo.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers sending merchandise by ship?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-cargo.md"
+    ]
+  },
+  {
+    "text": "Dorven cargo guide to sending merchandise by ship",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-cargo.md"
+    ]
+  },
+  {
+    "text": "outbound vessels",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-cargo.md",
+      "notes/kestrel-cargo.md",
+      "notes/pelion-cargo.md",
+      "notes/dorven-cargo.md",
+      "notes/nembus-cargo.md",
+      "notes/istral-cargo.md",
+      "notes/rovan-cargo.md",
+      "notes/cabria-cargo.md"
+    ]
+  },
+  {
+    "text": "Mavora access authorization",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-access.md"
+    ]
+  },
+  {
+    "text": "LabEntry_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-access.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers who may go inside the research room?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-access.md"
+    ]
+  },
+  {
+    "text": "Dorven access guide to who may go inside the research room",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-access.md"
+    ]
+  },
+  {
+    "text": "access authorization",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-access.md",
+      "notes/kestrel-access.md",
+      "notes/pelion-access.md",
+      "notes/dorven-access.md",
+      "notes/nembus-access.md",
+      "notes/istral-access.md",
+      "notes/rovan-access.md",
+      "notes/cabria-access.md"
+    ]
+  },
+  {
+    "text": "Mavora wireless frequency",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-radio.md"
+    ]
+  },
+  {
+    "text": "WaveTune_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-radio.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers broadcasting signals over the air?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-radio.md"
+    ]
+  },
+  {
+    "text": "Dorven radio guide to broadcasting signals over the air",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-radio.md"
+    ]
+  },
+  {
+    "text": "wireless frequency",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-radio.md",
+      "notes/kestrel-radio.md",
+      "notes/pelion-radio.md",
+      "notes/dorven-radio.md",
+      "notes/nembus-radio.md",
+      "notes/istral-radio.md",
+      "notes/rovan-radio.md",
+      "notes/cabria-radio.md"
+    ]
+  },
+  {
+    "text": "Mavora recovery copies",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-backup.md"
+    ]
+  },
+  {
+    "text": "RestorePoint_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-backup.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers rebuilding tables after a crash?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-backup.md"
+    ]
+  },
+  {
+    "text": "Dorven backup guide to rebuilding tables after a crash",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-backup.md"
+    ]
+  },
+  {
+    "text": "recovery copies",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-backup.md",
+      "notes/kestrel-backup.md",
+      "notes/pelion-backup.md",
+      "notes/dorven-backup.md",
+      "notes/nembus-backup.md",
+      "notes/istral-backup.md",
+      "notes/rovan-backup.md",
+      "notes/cabria-backup.md"
+    ]
+  },
+  {
+    "text": "Mavora greenhouse crops",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-garden.md"
+    ]
+  },
+  {
+    "text": "PlantDrip_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-garden.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers watering indoor plants?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-garden.md"
+    ]
+  },
+  {
+    "text": "Dorven garden guide to watering indoor plants",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-garden.md"
+    ]
+  },
+  {
+    "text": "greenhouse crops",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-garden.md",
+      "notes/kestrel-garden.md",
+      "notes/pelion-garden.md",
+      "notes/dorven-garden.md",
+      "notes/nembus-garden.md",
+      "notes/istral-garden.md",
+      "notes/rovan-garden.md",
+      "notes/cabria-garden.md"
+    ]
+  },
+  {
+    "text": "Mavora suspension cables",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-bridge.md"
+    ]
+  },
+  {
+    "text": "CableCheck_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-bridge.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers testing the ropes supporting a crossing?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-bridge.md"
+    ]
+  },
+  {
+    "text": "Dorven bridge guide to testing the ropes supporting a crossing",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-bridge.md"
+    ]
+  },
+  {
+    "text": "suspension cables",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-bridge.md",
+      "notes/kestrel-bridge.md",
+      "notes/pelion-bridge.md",
+      "notes/dorven-bridge.md",
+      "notes/nembus-bridge.md",
+      "notes/istral-bridge.md",
+      "notes/rovan-bridge.md",
+      "notes/cabria-bridge.md"
+    ]
+  },
+  {
+    "text": "Mavora network gateway",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-routing.md"
+    ]
+  },
+  {
+    "text": "RouteHop_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-routing.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers choosing where to send internet messages?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-routing.md"
+    ]
+  },
+  {
+    "text": "Dorven routing guide to choosing where to send internet messages",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-routing.md"
+    ]
+  },
+  {
+    "text": "network gateway",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-routing.md",
+      "notes/kestrel-routing.md",
+      "notes/pelion-routing.md",
+      "notes/dorven-routing.md",
+      "notes/nembus-routing.md",
+      "notes/istral-routing.md",
+      "notes/rovan-routing.md",
+      "notes/cabria-routing.md"
+    ]
+  },
+  {
+    "text": "Mavora clinic triage",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-clinic.md"
+    ]
+  },
+  {
+    "text": "CareQueue_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-clinic.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers deciding which sick people receive care first?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-clinic.md"
+    ]
+  },
+  {
+    "text": "Dorven clinic guide to deciding which sick people receive care first",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-clinic.md"
+    ]
+  },
+  {
+    "text": "clinic triage",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-clinic.md",
+      "notes/kestrel-clinic.md",
+      "notes/pelion-clinic.md",
+      "notes/dorven-clinic.md",
+      "notes/nembus-clinic.md",
+      "notes/istral-clinic.md",
+      "notes/rovan-clinic.md",
+      "notes/cabria-clinic.md"
+    ]
+  },
+  {
+    "text": "volcanic ash forecast",
+    "category": "unsupported",
+    "relevant": []
+  },
+  {
+    "text": "contractor payroll policy",
+    "category": "unsupported",
+    "relevant": []
+  },
+  {
+    "text": "museum ticket prices",
+    "category": "unsupported",
+    "relevant": []
+  },
+  {
+    "text": "solar eclipse duration",
+    "category": "unsupported",
+    "relevant": []
+  },
+  {
+    "text": "winter ski rental",
+    "category": "unsupported",
+    "relevant": []
+  },
+  {
+    "text": "ancient coin valuation",
+    "category": "unsupported",
+    "relevant": []
+  },
+  {
+    "text": "chess tournament results",
+    "category": "unsupported",
+    "relevant": []
+  },
+  {
+    "text": "lunar landing coordinates",
+    "category": "unsupported",
+    "relevant": []
+  }
+]

@@ -159,3 +159,25 @@ Both conditions start with the same original text. Direct always sends it to the
 Use the sum of paired wall times for each mode. Speedup divides direct time by selective time. Relative time, call and token reductions each equal one minus the selective total divided by the direct total. Missing token usage and zero denominators yield null where relevant. Strict accuracy differences use selective minus direct passing fractions in percentage points. Length stops retain the original strict scoring rules and are counted separately from normal completion. Unchecked tasks have no correctness score. A rejected or failed call stops the comparison and leaves an incomplete run. Inspect the overall, category and baseline versus additional workload results separately. A faster wrong answer still counts as wrong.
 
 Check the original inputs, call counts, residency and response lengths before drawing conclusions. Adjacent calls can reuse work. The smaller workload deliberately includes supported grammar. Its coverage cannot be extrapolated to open-ended requests. Timings do not establish a universally faster policy.
+
+## Local retrieval experiments
+
+Follow the [offline build guide](retrieval.md) first. With the semantic release executable in `$a` and the local MiniLM directory in `$mini`, use a fresh PowerShell session for the gated integration test and experiments.
+
+```powershell
+$env:AETHER_TEST_MODEL = $mini
+$env:AETHER_TEST_KIND = 'minilm'
+cargo test -p aether-retrieval --release --all-features --locked --offline real_embeddings -- --ignored --nocapture
+& $a bench --experiment retrieval --model-dir $mini --memory-policy reject
+& $a bench --experiment incremental --model-dir $mini --memory-policy reject
+& $a bench --experiment retrieval-scaling --model-dir $mini --memory-policy reject
+& $a bench --experiment grounded-qa --model-dir $mini --model llama3.2:3b --max-tokens 48 --memory-policy reject
+```
+
+Only the final command needs the local chat model. Omit the model directory for a lexical-only ranking run. For optional multilingual retrieval, set `$e5` to the local checkpoint directory and run `& $a bench --experiment multilingual --embedding-model e5 --model-dir $e5 --memory-policy reject`. Test this checkpoint separately using the same gated test with `AETHER_TEST_KIND=e5` and the corresponding directory.
+
+The [versioned fixtures](../fixtures/retrieval/v1) use synthetic station records. Development and held-out questions have disjoint positive documents. Keep the held-out labels fixed. The four ranking arms rotate by query. Evaluate the first occurrence of each path within the top 20 chunk candidates before evidence selection. Average per-query recall (hits divided by relevant documents), precision at five (hits divided by five), reciprocal rank (zero on a miss), and binary nDCG at five (sum of relevant 1/log2(rank+1) divided by the ideal sum). Exclude empty truth sets from those means and report nonempty returns separately. Time ranking on a resident index.
+
+Incremental runs build, rescan, change every document in the first tenth by sorted path, insert one file and remove it. Scaling generates fresh short documents at each size. Separate initialization, reopening and the first query from 30 distinct warm searches including selection and verification. The first query is cold only with respect to that reopened index. The OS cache is uncontrolled.
+
+QA rotates direct, BM25, hybrid and oracle conditions. Oracle receives labelled passages and is a diagnostic control. Direct gets the question without source labels. Grounded arms share a prompt and evidence budget. Empty evidence yields UNKNOWN without a call. A completed answer must match the expected string after trimming and removing recognized references. Abstention requires bare UNKNOWN. The unsupported proxy counts incorrect non-abstentions, including formatting errors. Report evidence hits, errors after hits, citation validity, presence and relevant-source matches separately. None proves semantic support. Times exclude setup and include local prompt preparation in retrieval. Token counts come from the backend.

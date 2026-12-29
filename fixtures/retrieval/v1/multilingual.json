@@ -1,0 +1,124 @@
+{
+  "corpus": {
+    "en.txt": "An orange cat sleeps on the sofa.",
+    "de.txt": "Der Winterhimmel ist silbern.",
+    "es.txt": "El tren azul sale de Sevilla.",
+    "el.txt": "Η βιβλιοθήκη ανοίγει το μεσημέρι.",
+    "ja.txt": "赤い傘は玄関にあります。",
+    "he.txt": "בגינה גדלים לימונים."
+  },
+  "queries": [
+    {
+      "category": "en-en",
+      "text": "Where does the orange cat sleep?",
+      "relevant": [
+        "en.txt"
+      ]
+    },
+    {
+      "category": "de-en",
+      "text": "Wo schläft die orange Katze?",
+      "relevant": [
+        "en.txt"
+      ]
+    },
+    {
+      "category": "es-en",
+      "text": "¿Dónde duerme el gato naranja?",
+      "relevant": [
+        "en.txt"
+      ]
+    },
+    {
+      "category": "el-en",
+      "text": "Πού κοιμάται η πορτοκαλί γάτα;",
+      "relevant": [
+        "en.txt"
+      ]
+    },
+    {
+      "category": "ja-en",
+      "text": "オレンジ色の猫はどこで寝ていますか？",
+      "relevant": [
+        "en.txt"
+      ]
+    },
+    {
+      "category": "he-en",
+      "text": "איפה ישן החתול הכתום?",
+      "relevant": [
+        "en.txt"
+      ]
+    },
+    {
+      "category": "de-de",
+      "text": "Welche Farbe hat der Winterhimmel?",
+      "relevant": [
+        "de.txt"
+      ]
+    },
+    {
+      "category": "en-de",
+      "text": "What colour is the winter sky?",
+      "relevant": [
+        "de.txt"
+      ]
+    },
+    {
+      "category": "es-es",
+      "text": "¿De dónde sale el tren azul?",
+      "relevant": [
+        "es.txt"
+      ]
+    },
+    {
+      "category": "en-es",
+      "text": "Where does the blue train leave from?",
+      "relevant": [
+        "es.txt"
+      ]
+    },
+    {
+      "category": "el-el",
+      "text": "Πότε ανοίγει η βιβλιοθήκη;",
+      "relevant": [
+        "el.txt"
+      ]
+    },
+    {
+      "category": "en-el",
+      "text": "When does the library open?",
+      "relevant": [
+        "el.txt"
+      ]
+    },
+    {
+      "category": "ja-ja",
+      "text": "赤い傘はどこですか？",
+      "relevant": [
+        "ja.txt"
+      ]
+    },
+    {
+      "category": "en-ja",
+      "text": "Where is the red umbrella?",
+      "relevant": [
+        "ja.txt"
+      ]
+    },
+    {
+      "category": "he-he",
+      "text": "מה גדל בגינה?",
+      "relevant": [
+        "he.txt"
+      ]
+    },
+    {
+      "category": "en-he",
+      "text": "What grows in the garden?",
+      "relevant": [
+        "he.txt"
+      ]
+    }
+  ]
+}

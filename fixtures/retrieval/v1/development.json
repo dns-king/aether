@@ -1,0 +1,86 @@
+[
+  {
+    "text": "Mavora railway station",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-train.md"
+    ]
+  },
+  {
+    "text": "RailBoard_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-train.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers when passenger locomotives reach the terminal?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-train.md"
+    ]
+  },
+  {
+    "text": "Dorven train guide to when passenger locomotives reach the terminal",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-train.md"
+    ]
+  },
+  {
+    "text": "railway station",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-train.md",
+      "notes/kestrel-train.md",
+      "notes/pelion-train.md",
+      "notes/dorven-train.md",
+      "notes/nembus-train.md",
+      "notes/istral-train.md",
+      "notes/rovan-train.md",
+      "notes/cabria-train.md"
+    ]
+  },
+  {
+    "text": "Mavora compressed gas",
+    "category": "keyword",
+    "relevant": [
+      "notes/mavora-sensor.md"
+    ]
+  },
+  {
+    "text": "GaugeRead_KES8",
+    "category": "identifier",
+    "relevant": [
+      "notes/kestrel-sensor.md"
+    ]
+  },
+  {
+    "text": "At Pelion, which note covers monitoring pneumatic stress?",
+    "category": "paraphrase",
+    "relevant": [
+      "notes/pelion-sensor.md"
+    ]
+  },
+  {
+    "text": "Dorven sensor guide to monitoring pneumatic stress",
+    "category": "mixed",
+    "relevant": [
+      "notes/dorven-sensor.md"
+    ]
+  },
+  {
+    "text": "compressed gas",
+    "category": "ambiguous",
+    "relevant": [
+      "notes/mavora-sensor.md",
+      "notes/kestrel-sensor.md",
+      "notes/pelion-sensor.md",
+      "notes/dorven-sensor.md",
+      "notes/nembus-sensor.md",
+      "notes/istral-sensor.md",
+      "notes/rovan-sensor.md",
+      "notes/cabria-sensor.md"
+    ]
+  }
+]

@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod retrieve;
 mod task;
 use aether_bench::{self as bench, Plan};
 use aether_core::Config;
@@ -18,6 +19,12 @@ use std::{fs, path::PathBuf, process::ExitCode};
 struct Cli {
     #[command(subcommand)]
     command: Action,
+    #[arg(long, global = true)]
+    model_dir: Option<PathBuf>,
+    #[arg(long,global=true,default_value="minilm",value_parser=["minilm","e5"])]
+    embedding_model: String,
+    #[arg(long, global = true, default_value = ".aether")]
+    index_dir: PathBuf,
     #[arg(long, global = true)]
     stream: bool,
     #[arg(long,global=true,value_parser=["interactive","balanced","extended"])]
@@ -62,6 +69,15 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Build, update or inspect an explicit local corpus
+    Index {
+        #[command(subcommand)]
+        command: retrieve::Manage,
+    },
+    /// Retrieve local evidence without generation
+    Search(retrieve::Query),
+    /// Ask one evidence-grounded question
+    Ask(retrieve::Query),
     /// Route and execute one bounded request
     Run(task::Args),
     /// Classify a request without executing it
@@ -92,7 +108,7 @@ enum Action {
     },
     /// Run one sequential condition (smoke by default)
     Bench {
-        #[arg(long,value_parser=["streaming","threads","output-budget","routing","overhead","selective-inference"], conflicts_with_all=["profile","workload","runs","warmups"])]
+        #[arg(long,value_parser=["streaming","threads","output-budget","routing","overhead","selective-inference","retrieval","retrieval-scaling","incremental","grounded-qa","multilingual"], conflicts_with_all=["profile","workload","runs","warmups"])]
         experiment: Option<String>,
         #[arg(long)]
         dry_run: bool,
@@ -213,10 +229,46 @@ fn execute(cli: Cli) -> Result<()> {
     let cancel = Cancellation::default();
     if matches!(
         cli.command,
-        Action::Infer { .. } | Action::Bench { .. } | Action::Run(_)
+        Action::Infer { .. }
+            | Action::Bench { .. }
+            | Action::Run(_)
+            | Action::Index { .. }
+            | Action::Search(_)
+            | Action::Ask(_)
     ) {
         let handle = cancel.clone();
         ctrlc::set_handler(move || handle.cancel())?;
+    }
+    let local = retrieve::Local {
+        dir: cli.index_dir,
+        model: cli.embedding_model,
+        weights: cli.model_dir,
+    };
+    match &cli.command {
+        Action::Index { command } => return local.manage(command, &c, &cancel),
+        Action::Search(q) | Action::Ask(q) => {
+            return local.query(q, &c, cancel, matches!(cli.command, Action::Ask(_)));
+        }
+        Action::Bench {
+            experiment: Some(n),
+            dry_run,
+            ..
+        } if matches!(
+            n.as_str(),
+            "retrieval" | "retrieval-scaling" | "incremental" | "grounded-qa" | "multilingual"
+        ) =>
+        {
+            if *dry_run {
+                println!("{}", bench::retrieval::plan(n, local.weights.is_some()));
+                return Ok(());
+            }
+            ensure!(!cfg!(debug_assertions), "use a release build");
+            let path =
+                bench::retrieval::run(&c, n, local.weights.as_deref(), &local.model, cancel)?;
+            println!("{}", path.display());
+            return Ok(());
+        }
+        _ => (),
     }
     match cli.command {
         Action::Run(args) => return task::handle(args, task::Mode::Run, &c, cancel),
@@ -247,10 +299,22 @@ fn execute(cli: Cli) -> Result<()> {
     }
     let mut backend = Ollama::new(&c)?;
     match cli.command {
-        Action::Run(_) | Action::Route(_) | Action::Plan(_) | Action::Config { .. } => {
+        Action::Index { .. }
+        | Action::Search(_)
+        | Action::Ask(_)
+        | Action::Run(_)
+        | Action::Route(_)
+        | Action::Plan(_)
+        | Action::Config { .. } => {
             unreachable!()
         }
         Action::Doctor => {
+            println!(
+                "Semantic feature: {} | embedding model: {} | local directory supplied: {}",
+                aether_retrieval::SEMANTIC,
+                local.model,
+                local.weights.as_ref().is_some_and(|p| p.is_dir())
+            );
             println!(
                 "Configuration valid. CPU requested, num_gpu=0, concurrency=1. Execution device unverified."
             );

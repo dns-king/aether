@@ -8,6 +8,13 @@ use std::collections::{HashMap, HashSet, VecDeque};
 #[serde(rename_all = "snake_case")]
 pub enum Op {
     Input,
+    SelectCorpus,
+    Retrieve(usize),
+    FuseRanks,
+    SelectEvidence,
+    GenerateGrounded,
+    ValidateCitations,
+    EvidenceResult,
     Compute(Intent),
     Validate(Contract),
     Infer,
@@ -19,6 +26,11 @@ pub enum Op {
 #[serde(rename_all = "snake_case")]
 pub enum Type {
     Request,
+    Corpus,
+    Candidates,
+    Ranked,
+    EvidenceSet,
+    CitationReport,
     Value,
     Verified,
     Text,
@@ -63,7 +75,26 @@ impl Graph {
             id
         };
         let source = node(Op::Input, vec![], Type::Request);
-        let output = if d.policy == Policy::Direct {
+        let output = if let Some(mode) = d.retrieval {
+            let corpus = node(Op::SelectCorpus, vec![source], Type::Corpus);
+            let list = mode
+                .components()
+                .iter()
+                .map(|&i| node(Op::Retrieve(i), vec![corpus], Type::Candidates))
+                .collect();
+            let merged = node(Op::FuseRanks, list, Type::Ranked);
+            let evidence = node(Op::SelectEvidence, vec![merged], Type::EvidenceSet);
+            let mut inputs = vec![evidence];
+            if d.policy == Policy::Grounded {
+                let generated = node(Op::GenerateGrounded, vec![evidence], Type::Text);
+                inputs.push(node(
+                    Op::ValidateCitations,
+                    vec![evidence, generated],
+                    Type::CitationReport,
+                ));
+            }
+            node(Op::EvidenceResult, inputs, Type::Object)
+        } else if d.policy == Policy::Direct {
             let text = node(Op::Infer, vec![source], Type::Text);
             node(
                 Op::Validate(Contract::PlainText),
@@ -119,6 +150,35 @@ impl Graph {
             use Type::*;
             let expected = match (node.op, types.as_slice()) {
                 (Op::Input, []) => Request,
+                (Op::SelectCorpus, [Request]) if d.retrieval.is_some() => Corpus,
+                (Op::Retrieve(i), [Corpus])
+                    if d.retrieval.is_some_and(|m| m.components().contains(&i)) =>
+                {
+                    Candidates
+                }
+                (Op::FuseRanks, [Candidates, ..])
+                    if types.iter().all(|t| *t == Candidates)
+                        && d.retrieval.is_some_and(|m| {
+                            node.inputs
+                                .iter()
+                                .map(|id| self.nodes[index[id]].op)
+                                .eq(m.components().iter().map(|&i| Op::Retrieve(i)))
+                        }) =>
+                {
+                    Ranked
+                }
+                (Op::SelectEvidence, [Ranked]) => EvidenceSet,
+                (Op::GenerateGrounded, [EvidenceSet]) if d.policy == Policy::Grounded => {
+                    calls += 1;
+                    Text
+                }
+                (Op::ValidateCitations, [EvidenceSet, Text]) => CitationReport,
+                (Op::EvidenceResult, [EvidenceSet]) if d.policy == Policy::Search => Object,
+                (Op::EvidenceResult, [EvidenceSet, CitationReport])
+                    if d.policy == Policy::Grounded =>
+                {
+                    Object
+                }
                 (Op::Compute(kind), [Request]) if d.required_tools.contains(&kind) => {
                     operations = operations
                         .checked_add(d.prepared.as_ref().context("missing operation")?.cost())

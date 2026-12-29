@@ -71,6 +71,19 @@ if ($LASTEXITCODE) { throw 'Inspect the smoke failure before continuing' }
 
 Ordinary inference writes text to stdout and metrics to stderr. JSON combines settings, backend details and the request record. The benchmark prints its plan to stderr and the successful run directory to stdout. A failed request gives a nonzero exit even with continuation enabled. Inspect the directory printed in the plan.
 
+## Search local documents
+
+Build a named index from a trusted directory. BM25 and exact identifiers work without Ollama or embedding weights. Only `ask` sends selected excerpts to local generation.
+
+```powershell
+& $a index build --root .\docs --name manuals
+& $a search --index manuals --mode lexical 'memory admission'
+& $a ask --index manuals --mode lexical 'How does memory admission work?'
+& $a index update --name manuals
+```
+
+For dense and hybrid search, build with `--features semantic-search` and supply a local model directory. The optional adapter pins a revision of the independent VECTRA project. Cargo may need network access for source dependencies on first setup. See the [retrieval guide](docs/retrieval.md) for offline preparation, index privacy and citation limits, and the [local measurements](docs/results.md#local-retrieval) for quality and cost.
+
 ## Route and run a task
 
 After building, try these commands even with Ollama stopped.

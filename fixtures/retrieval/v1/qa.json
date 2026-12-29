@@ -1,0 +1,116 @@
+[
+  {
+    "text": "What is the battery authorization code at Mavora?",
+    "relevant": [
+      "notes/mavora-battery.md"
+    ],
+    "answer": "F91598",
+    "category": "fact"
+  },
+  {
+    "text": "What is the water authorization code at Kestrel?",
+    "relevant": [
+      "notes/kestrel-water.md"
+    ],
+    "answer": "K13975",
+    "category": "fact"
+  },
+  {
+    "text": "What is the archive authorization code at Pelion?",
+    "relevant": [
+      "notes/pelion-archive.md"
+    ],
+    "answer": "B64000",
+    "category": "fact"
+  },
+  {
+    "text": "What is the clock authorization code at Dorven?",
+    "relevant": [
+      "notes/dorven-clock.md"
+    ],
+    "answer": "D47895",
+    "category": "fact"
+  },
+  {
+    "text": "What is the cooling authorization code at Nembus?",
+    "relevant": [
+      "notes/nembus-cooling.md"
+    ],
+    "answer": "R66720",
+    "category": "fact"
+  },
+  {
+    "text": "What is the cargo authorization code at Istral?",
+    "relevant": [
+      "notes/istral-cargo.md"
+    ],
+    "answer": "K36679",
+    "category": "fact"
+  },
+  {
+    "text": "What is the access authorization code at Rovan?",
+    "relevant": [
+      "notes/rovan-access.md"
+    ],
+    "answer": "R99216",
+    "category": "fact"
+  },
+  {
+    "text": "What is the radio authorization code at Mavora?",
+    "relevant": [
+      "notes/mavora-radio.md"
+    ],
+    "answer": "B72839",
+    "category": "fact"
+  },
+  {
+    "text": "What is the backup authorization code at Kestrel?",
+    "relevant": [
+      "notes/kestrel-backup.md"
+    ],
+    "answer": "F11164",
+    "category": "fact"
+  },
+  {
+    "text": "What is the garden authorization code at Pelion?",
+    "relevant": [
+      "notes/pelion-garden.md"
+    ],
+    "answer": "R98373",
+    "category": "fact"
+  },
+  {
+    "text": "What is the bridge authorization code at Dorven?",
+    "relevant": [
+      "notes/dorven-bridge.md"
+    ],
+    "answer": "R34042",
+    "category": "fact"
+  },
+  {
+    "text": "What is the routing authorization code at Nembus?",
+    "relevant": [
+      "notes/nembus-routing.md"
+    ],
+    "answer": "K46808",
+    "category": "fact"
+  },
+  {
+    "text": "Which artist painted the Mavora mural?",
+    "category": "unsupported",
+    "relevant": [],
+    "answer": "UNKNOWN"
+  },
+  {
+    "text": "What is the airport code at Cabria?",
+    "category": "unsupported",
+    "relevant": [],
+    "answer": "UNKNOWN"
+  },
+  {
+    "text": "Who founded the Rovan bakery?",
+    "category": "unsupported",
+    "relevant": [],
+    "answer": "UNKNOWN"
+  }
+]

@@ -1,0 +1,22 @@
+[package]
+name = "aether-retrieval"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+semantic-search = ["dep:vectra", "dep:tokenizers"]
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ignore = "0.4"
+rusqlite = { version = "0.37", features = ["bundled"] }
+vectra = { git = "https://github.com/dns-king/vectra", rev = "2b3eebde83d3f0c92749c63a2170ddc98d05f6bf", optional = true }
+tokenizers = { version = "=0.22.2", default-features = false, features = ["onig"], optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true

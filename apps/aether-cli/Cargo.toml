@@ -8,7 +8,12 @@ license.workspace = true
 name = "aether"
 path = "src/main.rs"
 
+[features]
+default = []
+semantic-search = ["aether-retrieval/semantic-search"]
+
 [dependencies]
+aether-retrieval.workspace = true
 aether-execution.workspace = true
 ctrlc.workspace = true
 aether-core.workspace = true

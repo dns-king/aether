@@ -8,6 +8,7 @@ edition = "2024"
 license = "Apache-2.0"
 
 [workspace.dependencies]
+aether-retrieval = { path = "crates/aether-retrieval" }
 tokio = { version = "1", features = ["rt","time","sync","macros","net"] }
 ctrlc = "3"
 serde = { version = "1", features = ["derive"] }

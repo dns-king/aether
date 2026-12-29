@@ -2,6 +2,7 @@
 mod comparison;
 mod report;
 pub mod research;
+pub mod retrieval;
 mod runner;
 mod statistics;
 mod workload;

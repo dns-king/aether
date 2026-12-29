@@ -186,7 +186,7 @@ pub struct Admission {
     pub overhead_ns: u64,
 }
 impl Admission {
-    fn assess(c: &Config, s: Snapshot) -> Self {
+    pub fn assess(c: &Config, s: Snapshot) -> Self {
         let e = &c.execution;
         let mut warnings = vec![];
         let mut critical = false;
