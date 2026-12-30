@@ -1,0 +1,10 @@
+{
+  "question": "Which port does Aria T0 use?",
+  "answer": "310 [S1]",
+  "evidence": [
+    {
+      "label": "[S1]",
+      "text": "Aria T0 uses port 310. Aria T0A uses port 827."
+    }
+  ]
+}

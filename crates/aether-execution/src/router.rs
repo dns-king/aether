@@ -67,6 +67,8 @@ impl<'a> TaskRequest<'a> {
 #[derive(Debug, Serialize)]
 pub struct Decision {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub verification: Option<crate::agents::Options>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub retrieval: Option<aether_retrieval::Mode>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub memory: bool,
@@ -96,6 +98,7 @@ pub(crate) fn decision(
     reason: &'static str,
 ) -> Decision {
     Decision {
+        verification: None,
         retrieval: None,
         memory: false,
         intent,

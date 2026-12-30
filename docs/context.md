@@ -53,3 +53,7 @@ Reserve the requested output tokens and 128 chat framing tokens from model capac
 Historical generation uses the original template. The optional compact template asks for short supported facts with source identifiers and bare UNKNOWN otherwise. Both treat excerpts as data. Empty selections skip generation. The report distinguishes no candidates, failed eligibility and budget exhaustion. With overlap eligibility enabled, sufficient means the lexical rule passed. Without calibration the ordinary nonempty outcome is uncalibrated. Explicit conflicting key-value assertions can produce an ambiguous outcome and skip generation. This limited rule cannot recognize arbitrary prose conflicts. Neither a citation nor a nonempty ranking verifies support. A failed call, rejected admission or timeout remains a separate execution outcome.
 
 [Selective memory](memory.md) has separate admission, scope and byte limits.
+
+## Verification and recovery
+
+The [verified path](agents.md) uses the same initial policy, labels and fitting. The optional evidence step checks query-bound facts in the retained ranking and can append one eligible passage without a second query embedding. It preserves existing source labels and reports an added source separately. The verifier does not change legacy conflict-driven skips or treat a skipped answer as a verified fact.

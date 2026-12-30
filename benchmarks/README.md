@@ -86,3 +86,7 @@ SQLite snapshots and generated corpus directories are local experimental inputs 
 For these experiments `cases.json` includes synthetic evaluation labels. Use the manifest plan to identify the arms and expected count. Read `requests.jsonl` incrementally. Build records, warm-ups, frozen rankings and measured arms have distinct keys. Join ranking and arm records by zero-based query number. A ranking fingerprint covers ordered hit data within the identified index. A context fingerprint covers ordered paths in that corpus. The prompt hash covers the full serialized input. Verify the corpus and query fingerprints before comparing runs. Memory rows use synthetic IDs, scope and a snapshot fingerprint. Summaries refer to completed runs only.
 
 Treat the entire output folder as private, including synthetic memory databases, model diagnostics and source paths. Preserve failures. Run directories use unique names. Filter by status before interpreting metrics.
+
+## Verification studies
+
+See [the protocol](../docs/benchmarking.md#verification-studies) and [measurements](../docs/results.md#structured-verification). The release experiments are `verification`, `citation-support`, `mutations`, `agent-overhead`, `verified-qa` and `recovery`. The last two require an installed local model. Use `replay --input` with an existing synthetic context benchmark directory for generation-free rechecking. Preserve original directories and keep logs private.

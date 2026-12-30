@@ -70,6 +70,23 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Recheck a synthetic context benchmark directory offline
+    Replay {
+        #[arg(long)]
+        input: PathBuf,
+    },
+    Agents {
+        #[command(subcommand)]
+        command: AgentAction,
+        #[arg(long, global = true)]
+        json: bool,
+    },
+    Verify {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
     /// Build, update or inspect an explicit local corpus
     Index {
         #[command(subcommand)]
@@ -119,7 +136,7 @@ enum Action {
     },
     /// Run one sequential condition (smoke by default)
     Bench {
-        #[arg(long,value_parser=["streaming","threads","output-budget","routing","overhead","selective-inference","retrieval","retrieval-scaling","incremental","grounded-qa","multilingual","context-selection","context-width","distractors","evidence-order","optimizer-qa","selective-memory","prompt-compactness"], conflicts_with_all=["profile","workload","runs","warmups"])]
+        #[arg(long,value_parser=["streaming","threads","output-budget","routing","overhead","selective-inference","retrieval","retrieval-scaling","incremental","grounded-qa","multilingual","context-selection","context-width","distractors","evidence-order","optimizer-qa","selective-memory","prompt-compactness","verification","citation-support","mutations","agent-overhead","verified-qa","recovery"], conflicts_with_all=["profile","workload","runs","warmups"])]
         experiment: Option<String>,
         #[arg(long)]
         dry_run: bool,
@@ -133,6 +150,11 @@ enum Action {
         #[arg(long)]
         warmups: Option<u32>,
     },
+}
+#[derive(Subcommand)]
+enum AgentAction {
+    List,
+    Inspect { role: String },
 }
 #[derive(Subcommand)]
 enum Show {
@@ -242,6 +264,7 @@ fn execute(cli: Cli) -> Result<()> {
         cli.command,
         Action::Infer { .. }
             | Action::Bench { .. }
+            | Action::Replay { .. }
             | Action::Run(_)
             | Action::Index { .. }
             | Action::Context { .. }
@@ -257,6 +280,67 @@ fn execute(cli: Cli) -> Result<()> {
         weights: cli.model_dir,
     };
     match &cli.command {
+        Action::Replay { input } => {
+            ensure!(!cfg!(debug_assertions), "use release for replay");
+            println!("{}", bench::retrieval::replay(&c, input, cancel)?.display());
+            return Ok(());
+        }
+        Action::Agents { command, json } => {
+            let mut found = false;
+            for role in aether_execution::agents::ROLES {
+                if let AgentAction::Inspect { role: name } = command
+                    && !name.eq_ignore_ascii_case(&format!("{role:?}"))
+                {
+                    continue;
+                }
+                found = true;
+                if !json {
+                    println!("{role:?} — {}", role.describe()["tools"])
+                }
+            }
+            ensure!(found, "unknown agent");
+            if *json {
+                println!(
+                    "{}",
+                    json!(
+                        aether_execution::agents::ROLES
+                            .into_iter()
+                            .filter(|r| match command {
+                                AgentAction::List => true,
+                                AgentAction::Inspect { role } =>
+                                    role.eq_ignore_ascii_case(&format!("{r:?}")),
+                            })
+                            .map(|r| r.describe())
+                            .collect::<Vec<_>>()
+                    )
+                )
+            }
+            return Ok(());
+        }
+        Action::Verify { input, json } => {
+            use std::io::Read;
+            let mut bytes = vec![];
+            fs::File::open(input)?
+                .take(131073)
+                .read_to_end(&mut bytes)?;
+            ensure!(bytes.len() <= 131072, "verification file too large");
+            let report = aether_execution::verification::verify(&serde_json::from_slice(&bytes)?)?;
+            if *json {
+                println!("{}", json!(report))
+            } else {
+                println!(
+                    "Raw: {}\nClaim: {:?}\nFactual: {:?} | citation support: {} | outcome: {:?}\n{:?} {:?}",
+                    report.raw,
+                    report.claim,
+                    report.factual,
+                    report.cited_support,
+                    report.outcome,
+                    report.disposition,
+                    report.accepted
+                )
+            }
+            return Ok(());
+        }
         Action::Memory { command } => return retention::manage(command, &local, &c),
         Action::Context { command } => return local.inspect(command, &c, &cancel),
         Action::Index { command } => return local.manage(command, &c, &cancel),
@@ -281,6 +365,12 @@ fn execute(cli: Cli) -> Result<()> {
                 | "optimizer-qa"
                 | "selective-memory"
                 | "prompt-compactness"
+                | "verification"
+                | "citation-support"
+                | "mutations"
+                | "agent-overhead"
+                | "verified-qa"
+                | "recovery"
         ) =>
         {
             if *dry_run {
@@ -324,7 +414,10 @@ fn execute(cli: Cli) -> Result<()> {
     }
     let mut backend = Ollama::new(&c)?;
     match cli.command {
-        Action::Context { .. }
+        Action::Replay { .. }
+        | Action::Agents { .. }
+        | Action::Verify { .. }
+        | Action::Context { .. }
         | Action::Memory { .. }
         | Action::Index { .. }
         | Action::Search(_)

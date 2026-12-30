@@ -52,6 +52,14 @@ pub(super) fn plan(name: &str, dense: bool) -> Option<Value> {
 }
 pub(super) fn dataset(name: &str) -> Result<Option<Study>> {
     let (docs, cases) = match name {
+        "recovery" => {
+            let v: Value =
+                serde_json::from_str(include_str!("../../../fixtures/verification/recovery.json"))?;
+            (
+                serde_json::from_value(v["corpus"].clone())?,
+                v["queries"].clone(),
+            )
+        }
         "context-selection" | "optimizer-qa" => {
             let d: Value = serde_json::from_str(SELECTION)?;
             let mut cases = d["queries"].clone();

@@ -7,6 +7,11 @@ use std::collections::{HashMap, HashSet, VecDeque};
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Op {
+    Acquire,
+    CheckGrounded,
+    Audit,
+    Expand,
+    Regenerate,
     Input,
     SelectCorpus,
     Retrieve(usize),
@@ -26,6 +31,7 @@ pub enum Op {
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Type {
+    Report,
     Request,
     Corpus,
     Candidates,
@@ -38,7 +44,7 @@ pub enum Type {
     Text,
     Object,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct Node {
     pub id: u32,
     pub op: Op,
@@ -77,7 +83,17 @@ impl Graph {
             id
         };
         let source = node(Op::Input, vec![], Type::Request);
-        let output = if let Some(mode) = d.retrieval {
+        let output = if d.verification.is_some() && d.policy == Policy::Grounded {
+            let ranked = node(Op::Acquire, vec![source], Type::Ranked);
+            let mut inputs = vec![ranked];
+            if d.memory {
+                let corpus = node(Op::SelectCorpus, vec![source], Type::Corpus);
+                inputs.push(node(Op::RetrieveMemory, vec![corpus], Type::VerifiedMemory))
+            }
+            let evidence = node(Op::SelectEvidence, inputs, Type::EvidenceSet);
+            let generated = node(Op::GenerateGrounded, vec![evidence], Type::Text);
+            node(Op::CheckGrounded, vec![evidence, generated], Type::Report)
+        } else if let Some(mode) = d.retrieval {
             let corpus = node(Op::SelectCorpus, vec![source], Type::Corpus);
             let list = mode
                 .components()
@@ -121,10 +137,44 @@ impl Graph {
                 verified
             }
         };
+        let output = if let Some(v) = d.verification {
+            ensure!(!v.regenerate || v.expand, "regeneration needs expansion");
+            ensure!(
+                !v.expand || d.policy == Policy::Grounded,
+                "recovery requires grounded input"
+            );
+            ensure!(!v.expand || !d.memory, "scoped prompt cannot be expanded");
+            let checked = if d.policy == Policy::Grounded {
+                output
+            } else {
+                node(Op::Audit, vec![output], Type::Report)
+            };
+            if v.expand {
+                let more = node(Op::Expand, vec![checked], Type::Report);
+                if v.regenerate {
+                    let retry = node(Op::Regenerate, vec![more], Type::Object);
+                    node(Op::Audit, vec![retry], Type::Report)
+                } else {
+                    more
+                }
+            } else {
+                checked
+            }
+        } else {
+            output
+        };
         Ok(Self { nodes, output })
     }
     pub fn validate(&self, c: &Config, d: &Decision) -> Result<Schedule> {
         let g = &c.graph;
+        let retry = d.verification.is_some_and(|v| v.regenerate);
+        if d.verification.is_some() {
+            let template = Self::build(d)?;
+            ensure!(
+                self.output == template.output && self.nodes == template.nodes,
+                "unapproved agent graph"
+            )
+        }
         let n = self.nodes.len();
         ensure!(n > 0 && n <= g.max_nodes, "node budget or empty graph");
         let mut index = HashMap::new();
@@ -155,6 +205,25 @@ impl Graph {
             }
             use Type::*;
             let expected = match (node.op, types.as_slice()) {
+                (Op::Acquire, [Request]) if d.verification.is_some() && d.retrieval.is_some() => {
+                    Ranked
+                }
+                (Op::CheckGrounded, [EvidenceSet, Text]) if d.verification.is_some() => {
+                    operations += 1;
+                    Report
+                }
+                (Op::Audit, [Object | Verified]) if d.verification.is_some() => {
+                    operations += d.prepared.as_ref().map_or(1, Prepared::cost);
+                    Report
+                }
+                (Op::Expand, [Report]) if d.verification.is_some_and(|v| v.expand) => {
+                    operations += 1;
+                    Report
+                }
+                (Op::Regenerate, [Report]) if retry => {
+                    calls += 1;
+                    Object
+                }
                 (Op::Input, []) => Request,
                 (Op::SelectCorpus, [Request]) if d.retrieval.is_some() => Corpus,
                 (Op::Retrieve(i), [Corpus])
@@ -214,17 +283,17 @@ impl Graph {
         }
         ensure!(operations <= g.max_operations, "operation budget exceeded");
         ensure!(
-            calls == d.expected_calls
-                && calls <= 1
-                && calls <= c.execution.max_calls.unwrap_or(1)
+            calls == d.expected_calls + u32::from(retry)
+                && calls <= 1 + u32::from(retry)
+                && calls <= c.execution.max_calls.unwrap_or(1 + u32::from(retry))
                 && (!d.deterministic_only || calls == 0),
             "inference budget exceeded"
         );
         if calls > 0 {
             ensure!(
-                c.execution
-                    .session_tokens
-                    .is_none_or(|n| n >= u64::from(c.inference.max_output_tokens)),
+                c.execution.session_tokens.is_none_or(
+                    |n| n >= u64::from(c.inference.max_output_tokens) * u64::from(calls)
+                ),
                 "token budget exceeded"
             );
         }
@@ -253,7 +322,7 @@ impl Graph {
         ensure!(
             matches!(
                 self.nodes[target].output,
-                Type::Verified | Type::Object | Type::Request
+                Type::Verified | Type::Object | Type::Request | Type::Report
             ),
             "unvalidated output"
         );

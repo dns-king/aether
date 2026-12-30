@@ -1554,3 +1554,140 @@ fn scoped_context_across_cli_processes() {
     assert_eq!(ask("demo")["generation_calls"], 0);
     assert_eq!(m.requests.lock().unwrap().len(), 1);
 }
+
+#[test]
+fn verified_recovery_graph() {
+    use aether_execution::{self as exec, Status, agents::Options};
+    use aether_inference::{Cancellation, State};
+    use aether_retrieval as ir;
+    use std::time::Instant;
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("docs");
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("a.txt"), "Rill port inventory Rill port").unwrap();
+    fs::write(source.join("b.txt"), "Rill port = 397").unwrap();
+    let file = root.path().join("i.sqlite");
+    ir::Build {
+        root: &source,
+        path: &file,
+        corpus: "demo",
+        settings: Default::default(),
+        provider: None,
+        dry: false,
+        rebuild: false,
+    }
+    .run(|| Ok(()))
+    .unwrap();
+    let index = ir::Index::open(&file, None).unwrap();
+    for scenario in [
+        "recover",
+        "repeat",
+        "failure",
+        "tokens",
+        "calls",
+        "cancel",
+        "same",
+        "disabled",
+        "deterministic",
+        "depth",
+        "search",
+    ] {
+        let mut c = config();
+        if scenario == "tokens" {
+            c.execution.session_tokens = Some(128)
+        }
+        if scenario == "calls" {
+            c.execution.max_calls = Some(1)
+        }
+        if scenario == "depth" {
+            c.graph.max_depth = 7
+        }
+        let request = exec::Retrieval {
+            index: &index,
+            provider: None,
+            mode: ir::Mode::Lexical,
+            limits: ir::Limits {
+                top_k: if scenario == "same" { 2 } else { 1 },
+                ..Default::default()
+            },
+            ask: scenario != "search",
+            context: None,
+            memory: None,
+        };
+        let cancel = Cancellation::default();
+        let mut prompts = vec![];
+        let mut deadlines = vec![];
+        let run = exec::coordinated(
+            exec::TaskRequest::text("What is the port of Rill?"),
+            &c,
+            &cancel,
+            &mut |prompt, end| {
+                prompts.push(prompt.to_owned());
+                deadlines.push(end);
+                if prompts.len() == 2 && scenario == "cancel" {
+                    cancel.cancel()
+                }
+                let a = if scenario == "deterministic" {
+                    "398 [S1]"
+                } else if prompts.len() == 1 || scenario == "repeat" {
+                    "UNKNOWN"
+                } else {
+                    "397 [S2]"
+                };
+                Ok(exec::Generation {
+                    text: Some(a.into()),
+                    state: if prompts.len() == 2 && scenario == "failure" {
+                        State::Failed
+                    } else {
+                        State::Completed
+                    },
+                    attempted: true,
+                    tokens: Some(3),
+                    diagnostics: Value::Null,
+                    resources: Default::default(),
+                })
+            },
+            Some(&request),
+            Instant::now(),
+            Options {
+                project: false,
+                expand: !matches!(scenario, "disabled" | "search"),
+                regenerate: !matches!(scenario, "disabled" | "search" | "deterministic"),
+            },
+        );
+        assert_eq!(prompts.len(), run.trace.calls as usize);
+        if prompts.len() == 2 {
+            assert_ne!(prompts[0], prompts[1]);
+            assert_eq!(deadlines[0], deadlines[1]);
+            assert_eq!(run.trace.generated_tokens, Some(6))
+        }
+        match scenario {
+            "tokens" | "calls" | "depth" => {
+                assert_eq!(run.status, Status::Rejected);
+                assert!(prompts.is_empty())
+            }
+            "search" => {
+                assert_eq!(run.status, Status::Completed);
+                assert!(prompts.is_empty())
+            }
+            "cancel" => assert_eq!(run.status, Status::Cancelled),
+            "failure" => {
+                assert_eq!(run.status, Status::Partial);
+                assert_eq!(run.output.unwrap()["generation"]["answer"], "UNKNOWN")
+            }
+            "repeat" => assert_eq!(run.output.unwrap()["retry"]["repeated"], true),
+            "same" | "disabled" => assert_eq!(prompts.len(), 1),
+            _ => {
+                assert_eq!(
+                    run.status,
+                    Status::Completed,
+                    "{scenario} {:?}",
+                    run.trace.reason
+                );
+                let data = run.output.unwrap();
+                assert_eq!(data["verification"]["accepted"], "397", "{scenario} {data}");
+                assert_eq!(prompts.len(), if scenario == "recover" { 2 } else { 1 })
+            }
+        }
+    }
+}

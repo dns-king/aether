@@ -1,0 +1,98 @@
+{
+  "corpus": {
+    "record0-0.txt": "Rill port inventory Rill port",
+    "record0-1.txt": "Rill port = 397",
+    "record1-0.txt": "Tess port inventory",
+    "record1-1.txt": "Tess port = 431",
+    "record2-0.txt": "Aster arrival code = L83",
+    "record2-1.txt": "Aster departure code = J61",
+    "record3-0.txt": "Fen port = 712",
+    "record3-1.txt": "Fen port = 795",
+    "record4-0.txt": "Lorn port = AX-52",
+    "record5-0.txt": "Nyx port = 831",
+    "record5-1.txt": "Nyx channel = 707",
+    "record6-0.txt": "Orr channel = 643",
+    "record7-0.txt": "Vail port = 119",
+    "record7-1.txt": "Vail port = 118"
+  },
+  "queries": [
+    {
+      "text": "What is the port of Rill?",
+      "category": "rank",
+      "answer": "397",
+      "relevant": [
+        "record0-0.txt",
+        "record0-1.txt"
+      ],
+      "original": "UNKNOWN",
+      "width": 1
+    },
+    {
+      "text": "What is the port of Tess?",
+      "category": "budget",
+      "answer": "431",
+      "relevant": [
+        "record1-0.txt",
+        "record1-1.txt"
+      ],
+      "original": "UNKNOWN",
+      "width": 1
+    },
+    {
+      "text": "What is the arrival and departure code of Aster?",
+      "category": "missing second",
+      "answer": "L83 J61",
+      "relevant": [
+        "record2-0.txt",
+        "record2-1.txt"
+      ],
+      "original": "L83",
+      "width": 1
+    },
+    {
+      "text": "What is the port of Fen?",
+      "category": "hidden conflict",
+      "answer": "UNKNOWN",
+      "relevant": [],
+      "original": "712 [S1]",
+      "width": 1
+    },
+    {
+      "text": "What is the port of Lorn?",
+      "category": "format",
+      "answer": "AX-52",
+      "relevant": [
+        "record4-0.txt"
+      ],
+      "original": "The requested port is AX-52. [S1]",
+      "width": 1
+    },
+    {
+      "text": "What is the port of Nyx?",
+      "category": "wrong citation",
+      "answer": "831",
+      "relevant": [
+        "record5-0.txt",
+        "record5-1.txt"
+      ],
+      "original": "831 [S2]",
+      "width": 2
+    },
+    {
+      "text": "What is the port of Orr?",
+      "category": "insufficient",
+      "answer": "UNKNOWN",
+      "relevant": [],
+      "original": "UNKNOWN",
+      "width": 1
+    },
+    {
+      "text": "What is the port of Vail?",
+      "category": "conflict",
+      "answer": "UNKNOWN",
+      "relevant": [],
+      "original": "119 [S1]",
+      "width": 2
+    }
+  ]
+}

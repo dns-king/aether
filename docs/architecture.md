@@ -111,3 +111,7 @@ Graph validation and execution limits still apply. Retrieval also limits inspect
 The retrieval crate owns context selection and the separate memory store. The execution graph adds a typed memory lookup and verification branch only for an explicitly selected scope. This branch and the ranked document branch converge at evidence selection. The executor keeps raw memory records in local variables. Only bounded metadata enters the intermediate graph value. The selection step accounts for costs, redundancy, ordering, source verification, final prompt fit and sufficiency before allowing a single grounded generation. Empty or ambiguous selections can bypass generation. Unknown references are reported against the current labels.
 
 Management, inspection and comparison bypass the generation backend. Comparisons rank once per query. The normal graph path retains deadline, cancellation, depth, call and byte checks. Database transactions and the bounded selector run synchronously between cancellation checks. See [context](context.md) and [memory](memory.md).
+
+## Verified execution
+
+[Specialized roles](agents.md) use the same router, graph validator, scheduler, tool implementations and inference session. Verified grounded graphs combine the existing component ranking and fusion into one operation, then select, generate and check. Optional expansion, regeneration and a terminal check are unrolled within eight levels. Only the reasoning role can request generation. The [verifier](verification.md) has no model or filesystem handle.

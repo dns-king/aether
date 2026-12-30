@@ -34,6 +34,8 @@ pub struct Step {
 #[derive(Serialize)]
 pub struct Trace {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub verification: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub retrieval: Option<ir::Times>,
     pub request_id: String,
     pub graph_id: String,
@@ -91,7 +93,7 @@ pub fn run(
     cancel: &Cancellation,
     infer: &mut Infer<'_>,
 ) -> Execution {
-    execute_request(q, c, cancel, infer, None, Instant::now())
+    execute_request(q, c, cancel, infer, None, Instant::now(), None)
 }
 
 pub struct Retrieval<'a> {
@@ -112,8 +114,27 @@ impl Retrieval<'_> {
         infer: &mut Infer<'_>,
         start: Instant,
     ) -> Execution {
-        execute_request(TaskRequest::text(text), c, cancel, infer, Some(self), start)
+        execute_request(
+            TaskRequest::text(text),
+            c,
+            cancel,
+            infer,
+            Some(self),
+            start,
+            None,
+        )
     }
+}
+pub fn coordinated(
+    q: TaskRequest<'_>,
+    c: &Config,
+    cancel: &Cancellation,
+    infer: &mut Infer<'_>,
+    retrieval: Option<&Retrieval<'_>>,
+    start: Instant,
+    options: agents::Options,
+) -> Execution {
+    execute_request(q, c, cancel, infer, retrieval, start, Some(options))
 }
 fn execute_request(
     q: TaskRequest<'_>,
@@ -122,9 +143,10 @@ fn execute_request(
     infer: &mut Infer<'_>,
     retrieval: Option<&Retrieval<'_>>,
     start: Instant,
+    options: Option<agents::Options>,
 ) -> Execution {
     let route_start = Instant::now();
-    let decision = if let Some(r) = retrieval {
+    let mut decision = if let Some(r) = retrieval {
         let mut d = if r.ask {
             router::decision(
                 Intent::Grounded,
@@ -151,9 +173,11 @@ fn execute_request(
     } else {
         route(q, c)
     };
+    decision.verification = options;
     let routing_ns = elapsed(route_start);
     let id = Uuid::new_v4().to_string();
     let mut trace = Trace {
+        verification: None,
         retrieval: retrieval.map(|_| ir::Times::default()),
         request_id: id.clone(),
         graph_id: format!("{id}/0"),
@@ -177,7 +201,14 @@ fn execute_request(
     };
     let output = if trace.decision.accepted() {
         let t = Instant::now();
-        let graph = Graph::build(&trace.decision).expect("router builds a supported graph");
+        let Ok(graph) = Graph::build(&trace.decision) else {
+            trace.reason = Some("unsupported coordination policy");
+            return Execution {
+                status: Status::Rejected,
+                trace,
+                output: None,
+            };
+        };
         trace.construction_ns = elapsed(t);
         execute(
             &graph,
@@ -192,6 +223,9 @@ fn execute_request(
         trace.reason = Some(trace.decision.reason);
         None
     };
+    if options.is_some() {
+        trace.verification = Some(agents::summary(&trace, output.as_ref(), c));
+    }
     trace.total_ns = elapsed(start);
     Execution {
         status: trace.status,
@@ -210,6 +244,8 @@ fn execute(
 ) -> Option<Value> {
     let start = Instant::now();
     let (infer, retrieval) = services;
+    let options = tr.decision.verification.unwrap_or_default();
+    let mut audit = agents::Audit::default();
     let mut components: [Vec<ir::Hit>; 3] = Default::default();
     let mut hits = vec![];
     let mut selected = vec![];
@@ -275,7 +311,78 @@ fn execute(
             }
             step.status = Status::Running;
             tr.order.push(id);
+            if matches!(node.op, Op::Audit | Op::CheckGrounded | Op::Expand) {
+                tr.operations += tr
+                    .decision
+                    .prepared
+                    .as_ref()
+                    .map_or(1, tools::Prepared::cost);
+            }
+            // Agent assignments are fixed by validated templates, never supplied by a model.
+            let role = agents::Role::owner(node.op);
+            if matches!(
+                node.op,
+                Op::Infer | Op::GenerateGrounded | Op::Explain | Op::Regenerate
+            ) {
+                ensure!(
+                    role == agents::Role::Reasoning,
+                    "generation capability required"
+                )
+            }
+            if node.op == Op::RetrieveMemory {
+                ensure!(
+                    role == agents::Role::Memory && tr.decision.memory,
+                    "memory capability required"
+                )
+            }
             let result = match node.op {
+                Op::Audit => audit.evaluate(
+                    q.input,
+                    &values[deps[0]],
+                    &tr.decision,
+                    &selected,
+                    options.project,
+                )?,
+                Op::Expand => {
+                    let r = retrieval.context("missing corpus")?;
+                    audit.expand(q.input, r, &hits, &mut selected, c, &values[deps[0]])?
+                }
+                Op::Regenerate => {
+                    let mut data = values[deps[0]].clone();
+                    if let Some(new) = audit.retry.take() {
+                        ensure!(
+                            tr.calls == 1
+                                && tr.generated_tokens.is_some()
+                                && new.len() <= c.graph.max_input_bytes,
+                            "retry budget"
+                        );
+                        evidence = Some(data.clone());
+                        state = Status::Unavailable;
+                        reason = "Regeneration unavailable";
+                        let reply = infer(&new, end)?;
+                        tr.calls += u32::from(reply.attempted);
+                        tr.generated_tokens = tr
+                            .generated_tokens
+                            .zip(reply.tokens)
+                            .and_then(|(a, b)| a.checked_add(b));
+                        tr.inference_state = Some(reply.state);
+                        audit.record(&new, &reply, c);
+                        data["retry"] = json!(audit.generation);
+                        data["retry"]["raw"] = json!(reply.text);
+                        evidence = Some(data.clone());
+                        if reply.state != State::Completed {
+                            state = match reply.state {
+                                State::Truncated => Status::Truncated,
+                                State::Cancelled => Status::Cancelled,
+                                State::TimedOut => Status::TimedOut,
+                                _ => Status::Failed,
+                            };
+                            reason = "Regeneration incomplete";
+                            bail!(reason)
+                        }
+                    }
+                    data
+                }
                 Op::Input => {
                     ensure!(
                         !q.input.trim().is_empty() && q.input.len() <= c.graph.max_input_bytes,
@@ -299,7 +406,7 @@ fn execute(
                     ensure!(k.accepts(v), "wrong output type");
                     v.clone()
                 }
-                Op::SelectCorpus => {
+                Op::Acquire | Op::SelectCorpus => {
                     let r = retrieval.context("missing corpus")?;
                     state = Status::Rejected;
                     reason = "Invalid retrieval settings or inspection limit";
@@ -308,7 +415,19 @@ fn execute(
                         r.index.chunks.len() <= r.limits.inspected && q.input.len() <= 8192,
                         "query budget"
                     );
-                    json!({"corpus":r.index.manifest.corpus,"fingerprint":r.index.manifest.fingerprint})
+                    if node.op == Op::Acquire {
+                        reason = "Ranking failed";
+                        hits = r.index.rank(
+                            r.mode,
+                            q.input,
+                            r.provider,
+                            &r.limits,
+                            tr.retrieval.as_mut().unwrap(),
+                        )?;
+                        json!({"generation":r.index.manifest.generation,"fingerprint":r.index.manifest.fingerprint,"hits":hits})
+                    } else {
+                        json!({"corpus":r.index.manifest.corpus,"fingerprint":r.index.manifest.fingerprint})
+                    }
                 }
                 Op::Retrieve(i) => {
                     let r = retrieval.context("missing corpus")?;
@@ -388,9 +507,21 @@ fn execute(
                 Op::GenerateGrounded if skip || (selected.is_empty() && labels.is_empty()) => {
                     Value::Null
                 }
-                Op::ValidateCitations => {
+                Op::CheckGrounded | Op::ValidateCitations => {
                     let answer = &values[deps[1]];
-                    json!({"answer":answer,"citations":answer.as_str().map(|s|ir::check_labels(s,selected.iter().map(|e|e.citation.as_str()).chain(labels.iter().map(String::as_str)).collect()))})
+                    let generation = json!({"answer":answer,"citations":answer.as_str().map(|s|ir::check_labels(s,selected.iter().map(|e|e.citation.as_str()).chain(labels.iter().map(String::as_str)).collect()))});
+                    if node.op == Op::CheckGrounded {
+                        let r = retrieval.context("missing corpus")?;
+                        r.index.verify(&selected)?;
+                        let mut data = values[deps[0]].clone();
+                        data["generation"] = generation;
+                        data["index_generation"] = json!(r.index.manifest.generation);
+                        data["ranking_hash"] = json!(ir::hash(serde_json::to_vec(&hits)?));
+                        data["candidates"]=json!(hits.iter().map(|h|{let ch=&r.index.chunks[h.index];json!({"hit":h,"id":ch.id,"version":ch.version,"digest":ch.digest})}).collect::<Vec<_>>());
+                        audit.evaluate(q.input, &data, &tr.decision, &selected, options.project)?
+                    } else {
+                        generation
+                    }
                 }
                 Op::EvidenceResult => {
                     let mut data = values[deps[0]].clone();
@@ -442,6 +573,21 @@ fn execute(
                     state = Status::Unavailable;
                     reason = "Inference unavailable";
                     let reply = infer(input, end)?;
+                    if tr.decision.verification.is_some() {
+                        audit.record(input, &reply, c);
+                        if reply.state != State::Completed {
+                            let partial = json!({"raw":reply.text,"metadata":audit.generation,"verified":false});
+                            if let Some(data) = &mut evidence
+                                && node.op == Op::GenerateGrounded
+                            {
+                                data["partial_candidate"] = partial;
+                            } else {
+                                evidence = Some(
+                                    json!({"computed":evidence.take(),"partial_candidate":partial}),
+                                );
+                            }
+                        }
+                    }
                     tr.calls = u32::from(reply.attempted);
                     tr.generated_tokens = if reply.attempted {
                         reply.tokens
@@ -533,7 +679,7 @@ fn execute(
         ) && let Some(v) = evidence
         {
             tr.status = Status::Partial;
-            if retrieval.is_some() {
+            if retrieval.is_some() || tr.decision.verification.is_some() {
                 return Some(v);
             }
             return Some(json!({"result":v,"explanation":null}));

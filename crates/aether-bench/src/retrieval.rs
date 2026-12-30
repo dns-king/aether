@@ -21,6 +21,9 @@ use uuid::Uuid;
 
 #[path = "experiments.rs"]
 mod experiments;
+#[path = "verification.rs"]
+mod verification;
+pub use verification::replay;
 const CORPUS: &str = include_str!("../../../fixtures/retrieval/v1/corpus.json");
 const EVAL: &str = include_str!("../../../fixtures/retrieval/v1/held-out.json");
 const QA: &str = include_str!("../../../fixtures/retrieval/v1/qa.json");
@@ -34,6 +37,9 @@ struct Query {
     answer: Option<String>,
 }
 pub fn plan(name: &str, dense: bool) -> Value {
+    if let Some(p) = verification::plan(name) {
+        return p;
+    }
     if let Some(p) = experiments::plan(name, dense) {
         return p;
     }
@@ -329,7 +335,11 @@ pub fn run(
     let queries: Vec<Query> = if multi {
         serde_json::from_value(parsed["queries"].clone())?
     } else {
-        serde_json::from_str(if name == "grounded-qa" { QA } else { EVAL })?
+        serde_json::from_str(if matches!(name, "grounded-qa" | "verified-qa") {
+            QA
+        } else {
+            EVAL
+        })?
     };
     let study = experiments::dataset(name)?;
     let (docs, queries) = if let Some(s) = &study {
@@ -346,6 +356,13 @@ pub fn run(
         .collect::<Vec<_>>();
     let path = dir.join("manifest.json");
     let mut m = json!({"start":Utc::now(),"status":"running","git_commit":git(&["rev-parse","HEAD"]),"dirty":git(&["status","--porcelain"]).map(|s|!s.is_empty()),"source_sha256":source_hash(),"executable_sha256":ir::hash(fs::read(std::env::current_exe()?)?),"lock_sha256":ir::hash(LOCK),"corpus_sha256":ir::hash(serde_json::to_vec(&docs)?),"queries_sha256":ir::hash(serde_json::to_vec(&queries)?),"labels_sha256":ir::hash(serde_json::to_vec(&ground)?),"plan":plan(name,weights.is_some()),"requested_model":model,"semantic_feature":ir::SEMANTIC});
+    if verification::plan(name).is_some() {
+        m["configuration_sha256"] = json!(ir::hash(serde_json::to_vec(c)?));
+        m["agent_graph_sha256"] = json!(ir::hash(include_str!(
+            "../../aether-execution/src/graph.rs"
+        )));
+        m["vectra_revision"] = json!("2b3eebde83d3f0c92749c63a2170ddc98d05f6bf");
+    }
     if let Some(s) = &study {
         m["configuration_sha256"] = json!(ir::hash(serde_json::to_vec(c)?));
         m["workload_sha256"] = json!(ir::hash(serde_json::to_vec(&s.cases)?));
@@ -364,6 +381,10 @@ pub fn run(
         ensure!(
             !multi || (model == "e5" && weights.is_some()),
             "multilingual requires --embedding-model e5 and --model-dir"
+        );
+        ensure!(
+            verification::plan(name).is_none() || weights.is_none() || name == "verified-qa",
+            "deterministic studies do not load models"
         );
         let init = Instant::now();
         let model = weights.map(|d| ir::load(d, model)).transpose()?;
@@ -408,8 +429,14 @@ pub fn run(
         m["index"] = build;
         m["open_ns"] = json!(idx.open_ns);
         write_json(&path, &m)?;
+        if name == "recovery" {
+            return verification::run_study(&mut trial, name, &idx, &queries);
+        }
         if let Some(s) = &study {
             return trial.study(name, &idx, &queries, &s.cases);
+        }
+        if verification::plan(name).is_some() {
+            return verification::run_study(&mut trial, name, &idx, &queries);
         }
         if name == "grounded-qa" {
             trial.qa(&idx, &queries)

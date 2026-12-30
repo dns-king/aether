@@ -37,6 +37,14 @@ pub enum Manage {
 #[derive(clap::Args)]
 pub struct Query {
     #[arg(long)]
+    verify: bool,
+    #[arg(long, requires = "verify")]
+    project_answer: bool,
+    #[arg(long,requires="verify",value_parser=["evidence"])]
+    recovery: Option<String>,
+    #[arg(long, requires = "verify")]
+    allow_regeneration: bool,
+    #[arg(long)]
     index: String,
     #[arg(long, default_value = "lexical")]
     mode: ir::Mode,
@@ -204,6 +212,11 @@ impl Local {
     }
     pub fn query(&self, q: &Query, c: &Config, cancel: Cancellation, ask: bool) -> Result<()> {
         let start = Instant::now();
+        ensure!(ask || !q.verify, "verification requires ask");
+        ensure!(
+            q.memory_scope.is_none() || (!q.allow_regeneration && q.recovery.is_none()),
+            "recovery with scoped memory is unavailable"
+        );
         let path = self.path(&q.index)?;
         let mut limits: ir::Limits = if let Some(f) = &q.limits {
             serde_json::from_slice(&fs::read(f)?)?
@@ -234,34 +247,80 @@ impl Local {
                 ask,
             };
             let mut diagnostics = None;
-            let result = request.run(
-                &q.question,
-                c,
-                &cancel,
-                &mut |prompt, end| {
-                    let mut backend = Ollama::new(c)?;
-                    backend.discover_until(end, cancel.clone())?;
-                    let mut engine = InferenceEngine::new(
-                        &mut backend,
-                        c,
-                        1,
-                        c.inference.max_output_tokens.into(),
-                    )?;
-                    let g = exec::generate(c, &mut engine, prompt, end, cancel.clone())?;
-                    diagnostics = Some(g.diagnostics.clone());
-                    Ok(g)
-                },
-                start,
-            );
+            let result = if q.verify && ask {
+                let options = exec::agents::Options {
+                    project: q.project_answer,
+                    expand: q.recovery.is_some() || q.allow_regeneration,
+                    regenerate: q.allow_regeneration,
+                };
+                let calls = 1 + u64::from(options.regenerate);
+                let mut backend = Ollama::new(c)?;
+                let mut pending = Some(&mut backend);
+                let mut engine = None;
+                exec::coordinated(
+                    exec::TaskRequest::text(&q.question),
+                    c,
+                    &cancel,
+                    &mut |prompt, end| {
+                        if let Some(b) = pending.take() {
+                            b.discover_until(end, cancel.clone())?;
+                            engine = Some(InferenceEngine::new(
+                                b,
+                                c,
+                                calls,
+                                calls * u64::from(c.inference.max_output_tokens),
+                            )?);
+                        }
+                        let g = exec::generate(
+                            c,
+                            engine.as_mut().context("missing engine")?,
+                            prompt,
+                            end,
+                            cancel.clone(),
+                        )?;
+                        diagnostics = Some(g.diagnostics.clone());
+                        Ok(g)
+                    },
+                    Some(&request),
+                    start,
+                    options,
+                )
+            } else {
+                request.run(
+                    &q.question,
+                    c,
+                    &cancel,
+                    &mut |prompt, end| {
+                        let mut backend = Ollama::new(c)?;
+                        backend.discover_until(end, cancel.clone())?;
+                        let mut engine = InferenceEngine::new(
+                            &mut backend,
+                            c,
+                            1,
+                            c.inference.max_output_tokens.into(),
+                        )?;
+                        let g = exec::generate(c, &mut engine, prompt, end, cancel.clone())?;
+                        diagnostics = Some(g.diagnostics.clone());
+                        Ok(g)
+                    },
+                    start,
+                )
+            };
             let trace = json!({"graph":result.trace,"embedding_init_ns":if provider.is_some(){init}else{0},"index_open_ns":index.open_ns,"generation":diagnostics});
             if q.json {
                 let mut body = json!({"status":result.status,"output":result.output,"timing":result.trace.retrieval,"generation_calls":result.trace.calls,"total_ns":result.trace.total_ns,"reason":result.trace.reason});
+                if q.verify {
+                    body["agents"] = exec::agents::records(&result.trace);
+                }
                 if q.trace {
                     body["trace"] = trace
                 }
                 println!("{body}")
             } else {
                 if let Some(out) = &result.output {
+                    if let Some(report) = out.get("verification") {
+                        println!("Verification: {report}\nRecovery: {}", out["recovery"]);
+                    }
                     if let Some(report) = out.get("context") {
                         eprintln!("{report}")
                     }

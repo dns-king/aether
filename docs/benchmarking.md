@@ -204,3 +204,32 @@ Use CPU generation with temperature zero, seed 42, context 2048 and an output ca
 The [selection fixture](../fixtures/context/v1/selection.json) separates two development families and eight held-out families. Each has eight cases. The order, reciprocal rank transformation, λ = 0.7 and adaptive gain floor 0.12 are preset. No fitting uses held-out answers. Compare all eight policies without generation first. Report both any-hit and complete-set coverage for multi-source cases. Exact duplicate passages have equivalent source labels. Conflict cases require both competing facts for evidence coverage and UNKNOWN for strict answer scoring. Limited cases impose a 160-byte raw evidence cap. The grounded subset uses the first two held-out families with legacy, one passage, three passages and adaptive selection. The memory study uses only disposable synthetic records, no language generation and no personal database.
 
 Arms rotate by question. Each generative study has one excluded warm-up. Wall time measures selection through completion after the frozen ranking. Ranking and initialization are separate. Count a strict answer only after completion, trimming and removing recognized citations. Track bare UNKNOWN separately from cited or punctuated variants. Deterministic skips have no backend timing. Evidence recall and precision divide distinct relevant hits by required and selected counts respectively. Undefined ratios remain unavailable. Redundancy counts repeated equivalent sources. DP storage describes the allocated cell array only. Compare sums using one minus the ratio to baseline and accuracy differences in percentage points. Pair by question. Shared templates, few families and one pass per condition limit uncertainty estimates.
+
+## Verification studies
+
+Use locked release binaries. Keep output directories private, including recovered candidates and partial rows. Experiments write separate UUID directories. Dry runs require no model. The following example assumes an existing compatible local MiniLM directory in `$mini` and an existing optimizer QA result directory in `$saved`.
+
+```powershell
+cargo build -p aether-cli --release --locked --offline --features semantic-search
+$a = '.\target\release\aether.exe'
+foreach ($study in 'verification','citation-support','mutations','agent-overhead') {
+    & $a bench --experiment $study --memory-policy reject
+}
+& $a replay --input $saved
+foreach ($study in 'verified-qa','recovery') {
+    $options = @('bench','--experiment',$study,'--max-tokens','48','--memory-policy','reject')
+    if ($study -eq 'verified-qa') { $options += @('--model-dir',$mini) }
+    & $a @options --dry-run
+    & $a @options
+}
+```
+
+The versioned [structured dataset](../fixtures/verification/v1.json) contains two development and five held-out entity families with 30 variations per family. Labels are benchmark-only. The same underlying candidates support both verification and citation comparisons. Mutation testing selects pre-authored invalid changes plus supported controls. Report each split separately. Variations share templates. A citation-only baseline requires an existing covered label. The second policy checks complete, well-formatted claims against cited evidence. The last checks conflicting applicable evidence across all selected records and requires verified references. These nested policies have different acceptance criteria.
+
+Precision divides correct positives by predicted positives. Recall divides correct positives by labelled positives. Macro F1 averages class F1 over represented classes. False acceptance divides incorrect acceptances by cases labelled other than Supported, including invalid contracts. False rejection divides rejected positives by labelled positives. Decision coverage counts terminal Supported or Contradicted outcomes over all cases, including abstentions and unextractable responses. Mutation detection counts rejected invalid changes over eligible invalid changes. Undefined ratios are null.
+
+The overhead study rotates direct primitives, ordinary graph and checked graph for five warm-ups then 100 observations per workload in one process. Direct primitives omit routing and JSON assembly. The retrieval control uses the search graph. The evidence workload additionally checks a supplied candidate. Differences of medians include wrapper work. Relative overhead divides the difference by the ordinary graph median. No allocation counter is installed.
+
+Replay reconstructs historical context-width, prompt-compactness or optimizer-qa prompts from frozen fixtures and source paths, checks prompt hashes and original strict scores, then separately scores verification and projection. Live QA uses historical questions with top-five retrieval and one initial candidate. The stages score the original after recognized label removal, deterministic verification, optional projection, one evidence step and an eligible second generation. An answer withheld by the verifier scores as UNKNOWN. Answer coverage divides substantive results by requests. Selective risk divides wrong substantive answers by substantive answers. Abstention rates use unsupported and answerable questions as separate denominators. Compare answer transitions within the same query. Net recovery is gains minus losses.
+
+The [recovery controls](../fixtures/verification/recovery.json) inject a fixed first answer and use actual lexical ranking. Only an eligible retry calls the model after warm-up. Graph counters include the injected stage. Use the recorded real call count for inference accounting. The original time estimate sums routing, construction, validation and nodes before the grounded check. Intermediate comparisons add replay checks and expansion to this estimate. Only the final total is an observed full request duration. Added time includes graph bookkeeping. Do not interpret arm estimates as independent timing trials. Reported evidence growth measures serialized prompt bytes. All model studies exclude startup and one warm-up from request totals.

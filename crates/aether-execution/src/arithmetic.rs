@@ -149,3 +149,28 @@ impl Parser<'_> {
         Ok(())
     }
 }
+
+// Independent integer replay of the validated postfix program. Refuse lossy division.
+impl Expression {
+    pub(crate) fn reference(&self, value: &Value) -> Option<bool> {
+        let mut s: Vec<i128> = Vec::new();
+        for t in &self.0 {
+            match *t {
+                Token::Number(Rational(n, 1)) => s.push(n),
+                Token::Number(_) => return None,
+                Token::Op(op) => {
+                    let b = s.pop()?;
+                    let a = s.pop()?;
+                    s.push(match op {
+                        b'+' => a.checked_add(b)?,
+                        b'-' => a.checked_sub(b)?,
+                        b'*' => a.checked_mul(b)?,
+                        b'/' if a.checked_rem(b)? == 0 => a.checked_div(b)?,
+                        _ => return None,
+                    });
+                }
+            }
+        }
+        Some(s.as_slice() == [i128::from(value.as_i64()?)])
+    }
+}

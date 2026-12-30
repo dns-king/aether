@@ -4,7 +4,7 @@ Adaptive Execution and Task Handling Engine for Reasoning
 
 > **AETHER is in active development.** Commands, configuration options and benchmark methods may change.
 
-AETHER runs supported calculations and structured operations locally, and can use Ollama for requests that need language generation. The Rust 2024 workspace includes an explainable router, bounded sequential execution graphs, resource sampling and reproducible CPU benchmarks. It has no agents or arbitrary code execution.
+AETHER runs supported calculations and structured operations locally, and can use Ollama for requests that need language generation. The Rust 2024 workspace includes an explainable router, bounded sequential execution graphs, resource sampling and reproducible CPU benchmarks. Opt-in [specialized agents](docs/agents.md) coordinate bounded operations and [structured verification](docs/verification.md). They cannot execute arbitrary code.
 
 The initial target is Windows 11 x64, an Intel Core i5-12450H (4P + 4E, 12 logical processors) and 16 GB RAM. One request runs at a time. The 8192 MiB working-set target is experimental and advisory by default. Leave room for Windows and other applications.
 
@@ -94,6 +94,19 @@ Inspect how passages compete for prompt space without calling Ollama. With a nam
 ```
 
 The original selection and prompt remain the defaults. [Local memory](docs/memory.md) is optional and disabled by default. Only explicit saves create records. Keep the database private. See [experimental methods](docs/benchmarking.md#context-and-memory-studies) and [measurements](docs/results.md#context-selection-and-grounded-answers).
+
+## Verify a candidate
+
+Inspect agent capabilities, check a calculation or verify a supplied answer and evidence offline. These examples require no inference server or model weights.
+
+```powershell
+$a = '.\target\release\aether.exe'
+& $a agents list
+& $a run --verified 'Calculate (32 * 12) - 36'
+& $a verify --input fixtures/verification/example.json --json
+```
+
+For an existing index, add `--verify` to `ask`. A valid source label can still accompany a wrong answer. The verifier checks a small assertion grammar and can abstain. See [measurements and limitations](docs/results.md#structured-verification).
 
 ## Route and run a task
 

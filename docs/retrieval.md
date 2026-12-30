@@ -88,3 +88,7 @@ AETHER passes UTF-8 text through without separate Unicode normalization. Each ch
 ## After ranking
 
 For explicit [context selection](context.md), use `context inspect`, `context compare` or the selection flags on search and ask. Compatible dense vectors already resident in the opened index can be used for diversity. A lexical opening uses token sets even when the database contains vectors. [Scoped memory](memory.md) uses its own store and admission commands. Its source references depend on the indexed document version. Update the corpus before relying on freshness.
+
+## Checking returned facts
+
+Use `ask --verify` for [structured claim checks](verification.md). The opt-in path retains the ranked candidate metadata separately from the evidence sent to the model. It verifies selected chunks against the opened index. Retrieval similarity cannot establish support. A live file change requires index refresh for document search. Explicit memory references have separate source checks.

@@ -45,7 +45,7 @@ pub fn generate(
         out.execution.state
     };
     let attempted = out.execution.attempted;
-    let diagnostics = json!({"request_id":q.id,"before":out.before,"after":out.after,"error":out.error,"timings":out.response.as_ref().map(|v|&v.timings),"wall_ns":out.response.as_ref().map(|v|v.client_wall_ns),"execution":out.execution});
+    let diagnostics = json!({"request_id":q.id,"before":out.before,"after":out.after,"error":out.error,"stop_reason":out.response.as_ref().map(|v|&v.done_reason),"timings":out.response.as_ref().map(|v|&v.timings),"wall_ns":out.response.as_ref().map(|v|v.client_wall_ns),"execution":out.execution});
     let text = out.response.map(|r| r.text);
     Ok(Generation {
         text,

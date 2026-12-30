@@ -459,3 +459,46 @@ The initial width and selection runs used source fingerprint prefix `87cd4d1a89`
 For a descriptive paired check, resampling question IDs 2,000 times with seed 42 gave a central 95% range of 0 to +53.3 percentage points for one versus five passages on total strict width accuracy. Last versus first gave −100 to −58.3 points on the controlled position task. Templates are shared, so even distinct questions can be dependent. Two held-out families are insufficient for meaningful family-level uncertainty estimates. These comparisons do not establish a universal policy.
 
 Across the reported studies, sampled AETHER plus candidate backend working sets peaked at 4015.81 MiB. Minimum sampled available memory was 1790.47 MiB. Attribution was partial and sampling can miss spikes. A resident Ollama process may be counted even in a generation-free study.
+
+## Structured verification
+
+The [verification studies](benchmarking.md#verification-studies) used a release build on the same CPU laptop. The rules were fixed before scoring. The synthetic split tests a small grammar. The five held-out subjects use new values but share most variation types with development. These are not 150 independent language understanding tasks.
+
+### Offline correctness
+
+All 150 held-out outcomes matched the assigned terminal class. There were 40 supported, 30 contradicted, 15 insufficient, five conflicting, 15 unverifiable, five format failures, 35 citation failures and five incomplete responses. Each class had precision and recall of 1.0 and macro F1 was 1.0. Supported precision was 40/40. **Decision coverage was 70/150 (46.7%)** and 15/150 were unverifiable. No correct control was rejected. Median full verification was 2.5 µs and p95 was 5.2 µs. This timing excludes file loading, JSON input parsing and generation.
+
+| Acceptance condition | Accepted | Accepted outside the supported class | Risk among accepted |
+|---|---:|---:|---:|
+| Existing label check with coverage | 125 | 85/110 | 68.0% |
+| Structured match on cited passages | 45 | 5/110 | 11.1% |
+| All supplied passages and conflict checks | 40 | 0/110 | 0% |
+
+The five additional rejections were omitted contradictory assertions. The 110 negative examples include structurally invalid and incomplete answers. Label validity alone was never intended to test truth. All 65 designated mutations were rejected, five each for changing the number, entity, field, citation, conflict, negation, source availability, unit, magnitude, similar identifier, boolean, memory freshness and source version. All 40 supported controls were retained, including equivalent unit conversions and decimals. These controls overlap the correctness study. The offline checks made zero language calls.
+
+### In-process coordination
+
+Median microseconds over 100 observations per arm after five warm-up rotations. Direct primitives omit routing and packaging. The ordinary graph already coordinates typed nodes. The last column includes the verification adapter. Retrieval-only returns an unverified evidence object. The evidence workload also checks a supplied candidate.
+
+| Workload | Direct primitive | Ordinary graph | Checked graph | Checked graph validation alone |
+|---|---:|---:|---:|---:|
+| Arithmetic | 0.6 | 5.3 | 9.3 | 1.5 |
+| Statistics | 0.1 | 5.4 | 9.1 | 1.5 |
+| Construction | 0.3 | 4.6 | 8.6 | 1.5 |
+| Lookup | 0.3 | 4.5 | 8.6 | 1.4 |
+| Retrieval | 7.9 | 90.6 | 115.3 | 2.7 |
+| Evidence | 24.5 | 108.6 | 161.3 | 2.8 |
+
+No model initialization or generation was required. The extra processing increased median time on every workload. These single-machine observations include trace accounting and do not guarantee specific latency.
+
+### Candidate replay and real QA
+
+Offline replay reconstructed 94 candidate prompts from the prior compactness and optimizer QA studies, verifying their hashes and original strict scores. Withheld answers score as UNKNOWN. The historical and compact totals went from 10 and 4 to 10 and 3 out of 15. Legacy, one, three and adaptive went from 4, 4, 6 and 8 to 4, 5, 4 and 6 out of 16. The narrow identifier projection added no correct answers. One-passage replay gained an abstention. It also accepted “red” for the Coral workshop from the only supplied record. The corpus contained a conflicting color assignment outside the selection. This produced one error among three substantive answers, even though the source matched the claim. The verifier missed valid facts outside its grammar.
+
+On a separate live hybrid run with the original MiniLM and llama3.2:3b settings, all five scoring stages returned 7/12 facts and 10/15 total. The seven substantive answers were correct. Coverage was 46.7%, selective risk 0/7, correct abstentions 3/3 and incorrect abstentions 5/12. No initial errors were repaired and no correct answers were lost. These counts use strict label-stripped answers and do not imply that raw abstentions were bare. There were 15 query embeddings, 15 measured generations, 104 generated tokens and no additional calls. Median replay verification was 34.7 µs. End-to-end measured request time summed to 64.597 s. Reconstructing the pre-check portion from node times gave 64.580 s. The difference includes bookkeeping. Sampled peak AETHER working set was 129.95 MiB, peak with backend candidates 2,911.26 MiB and minimum available memory 2,399.32 MiB. Attribution is partial.
+
+### Bounded recovery
+
+Eight controlled initial candidates scored 2/8 before checks, 2/8 with verification, 3/8 after projection, 5/8 after deterministic recovery and 6/8 after the permitted retry. Original scoring accepted a correct value with the wrong citation. Verification rejected it and source extraction later restored the value with a supporting reference. The final policy recovered four errors with no net loss of previously correct values. It returned three substantive answers, all correct, with three correct abstentions and two incorrect abstentions. The context byte limit and missing second required source remained unresolved.
+
+Six cases entered the evidence step, including two with initially correct strict scores. One was a wrong citation and one was already an appropriate abstention. One extra real generation used six tokens and recovered a lower-ranked fact. The two expansions added 53 serialized bytes in total. The measured final requests took 2.126 s, almost entirely the retry. The synthetic first responses cost no model time. Counting the full incremental time across four recovered cases gives about 531 ms per recovery, dominated by this single observation. Peak AETHER working set was 21.62 MiB and minimum available memory was 2,433.62 MiB. Both live studies excluded one warm-up apiece. These small results do not justify enabling recovery or verification by default.
