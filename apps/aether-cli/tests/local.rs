@@ -1603,6 +1603,7 @@ fn verified_recovery_graph() {
             c.graph.max_depth = 7
         }
         let request = exec::Retrieval {
+            frozen: None,
             index: &index,
             provider: None,
             mode: ir::Mode::Lexical,
@@ -1689,5 +1690,30 @@ fn verified_recovery_graph() {
                 assert_eq!(prompts.len(), if scenario == "recover" { 2 } else { 1 })
             }
         }
+    }
+}
+
+#[test]
+fn policy_rejects_incompatible_commands_before_index_or_embedding_load() {
+    for (command, reason) in [
+        (
+            &["policy", "recommend", "--mode", "dense"][..],
+            "policy requires lexical retrieval",
+        ),
+        (&["context", "compare"][..], "use policy recommend"),
+    ] {
+        let out = isolated_cli()
+            .args(command)
+            .args([
+                "--index",
+                "absent",
+                "--policy-artifact",
+                "absent.json",
+                "question",
+            ])
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && error.contains(reason), "{error}");
     }
 }

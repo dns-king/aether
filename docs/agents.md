@@ -42,3 +42,7 @@ Regeneration additionally allows one retry after a changed relevant context if d
 ## Native reasoning
 
 Select `--backend native` and supply a [compatible model](native-inference.md). Hybrid retrieval also needs the independent semantic-search feature and local embedding weights. Only reasoning invokes generation. The same engine charges a permitted retry to the existing call and token budget. Generation backend selection leaves the index format and verification rules unchanged.
+
+## Context selection policies
+
+[Policy prediction](policy-learning.md) runs inside SelectEvidence. It cannot create nodes, schedule recovery, authorize memory or change agent capabilities. The graph trace separates shadow advice from the executed selection.

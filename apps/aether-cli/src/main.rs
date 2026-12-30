@@ -82,6 +82,10 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    Policy {
+        #[command(subcommand)]
+        command: Study,
+    },
     Backends {
         #[arg(value_parser=["list"])]
         command: String,
@@ -172,6 +176,38 @@ enum Action {
     },
 }
 #[derive(Subcommand)]
+enum Study {
+    List,
+    Inspect {
+        #[arg(long)]
+        artifact: PathBuf,
+    },
+    Recommend(Box<retrieve::Query>),
+    #[command(flatten)]
+    Experiment(Experiment),
+}
+#[derive(Subcommand)]
+enum Experiment {
+    Dataset(StudyArgs),
+    Baselines(StudyArgs),
+    Train(StudyArgs),
+    Evaluate(StudyArgs),
+    Ablation(StudyArgs),
+    Simulate(StudyArgs),
+    Generalization(StudyArgs),
+    Overhead(StudyArgs),
+    GroundedQa(StudyArgs),
+}
+#[derive(clap::Args)]
+struct StudyArgs {
+    #[arg(long)]
+    dataset: PathBuf,
+    #[arg(long)]
+    artifact: Option<PathBuf>,
+    #[arg(long)]
+    dry_run: bool,
+}
+#[derive(Subcommand)]
 enum AgentAction {
     List,
     Inspect { role: String },
@@ -191,7 +227,16 @@ enum Profile {
     Historical,
 }
 
-fn execute(cli: Cli) -> Result<()> {
+fn execute(mut cli: Cli) -> Result<()> {
+    if let Action::Policy {
+        command: Study::Recommend(mut q),
+    } = cli.command
+    {
+        ensure!(q.policy_mode.is_none(), "recommend uses shadow mode");
+        q.policy_mode = Some("shadow".into());
+        q.json = true;
+        cli.command = Action::Search(*q);
+    }
     let file = cli
         .config
         .map(fs::read_to_string)
@@ -301,7 +346,8 @@ fn execute(cli: Cli) -> Result<()> {
     let cancel = Cancellation::default();
     if matches!(
         cli.command,
-        Action::Infer { .. }
+        Action::Policy { .. }
+            | Action::Infer { .. }
             | Action::Bench { .. }
             | Action::Replay { .. }
             | Action::Run(_)
@@ -319,6 +365,44 @@ fn execute(cli: Cli) -> Result<()> {
         weights: cli.model_dir,
     };
     match &cli.command {
+        Action::Policy { command } => {
+            let value = match command {
+                Study::List => bench::policy::plan("list"),
+                Study::Inspect { artifact } => json!(aether_policy::Artifact::load(
+                    artifact,
+                    &aether_retrieval::policy::identity()
+                )?),
+                Study::Recommend(_) => unreachable!(),
+                Study::Experiment(exp) => {
+                    use Experiment::*;
+                    let (name, args) = match exp {
+                        Dataset(a) => ("dataset", a),
+                        Baselines(a) => ("baselines", a),
+                        Train(a) => ("train", a),
+                        Evaluate(a) => ("evaluate", a),
+                        Ablation(a) => ("ablation", a),
+                        Simulate(a) => ("simulate", a),
+                        Generalization(a) => ("generalization", a),
+                        Overhead(a) => ("overhead", a),
+                        GroundedQa(a) => ("grounded-qa", a),
+                    };
+                    if args.dry_run {
+                        json!({"plan":bench::policy::plan(name),"dataset":args.dataset,"artifact":args.artifact,"output":c.benchmark.output_directory})
+                    } else {
+                        let path = bench::policy::run(
+                            &c,
+                            name,
+                            &args.dataset,
+                            args.artifact.as_deref(),
+                            &cancel,
+                        )?;
+                        json!({"directory":path,"summary":path.join("summary.json")})
+                    }
+                }
+            };
+            println!("{value}");
+            return Ok(());
+        }
         Action::Replay { input } => {
             ensure!(!cfg!(debug_assertions), "use release for replay");
             println!("{}", bench::retrieval::replay(&c, input, cancel)?.display());
@@ -481,7 +565,7 @@ fn execute(cli: Cli) -> Result<()> {
         | Action::Config { .. } => {
             unreachable!()
         }
-        Action::Backends { .. } => unreachable!(),
+        Action::Policy { .. } | Action::Backends { .. } => unreachable!(),
         Action::Model { .. } => println!("{}", backend.inspect()?),
         Action::Doctor => {
             println!(

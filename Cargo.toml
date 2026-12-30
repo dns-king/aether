@@ -27,3 +27,4 @@ aether-inference = { path = "crates/aether-inference" }
 aether-telemetry = { path = "crates/aether-telemetry" }
 aether-bench = { path = "crates/aether-bench" }
 aether-execution = { path = "crates/aether-execution" }
+aether-policy = { path = "crates/aether-policy" }

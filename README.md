@@ -6,6 +6,8 @@ Adaptive Execution and Task Handling Engine for Reasoning
 
 AETHER runs supported calculations and structured operations locally, and uses Ollama by default for requests that need language generation. An optional [native CPU backend](docs/native-inference.md) runs a compatible local GGUF in process. The Rust 2024 workspace includes an explainable router, bounded sequential execution graphs, resource sampling and reproducible CPU benchmarks. Opt-in [specialized agents](docs/agents.md) coordinate bounded operations and [structured verification](docs/verification.md). They cannot execute arbitrary code.
 
+The optional [frozen policy](docs/policy-learning.md) recommends an evidence selector using the existing lexical ranking. [Held-out tests](docs/policy-evaluation.md) found lower evidence use and lower complete coverage than fixed MMR. Learned selection remains opt-in.
+
 The initial target is Windows 11 x64, an Intel Core i5-12450H (4P + 4E, 12 logical processors) and 16 GB RAM. One request runs at a time. The 8192 MiB working-set target is experimental and advisory by default. Leave room for Windows and other applications.
 
 ## Direct vs. selective inference

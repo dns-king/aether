@@ -111,3 +111,5 @@ pub trait Backend {
 mod native;
 mod runtime;
 pub use runtime::RuntimeBackend;
+
+pub const NATIVE: bool = cfg!(feature = "native-llama");

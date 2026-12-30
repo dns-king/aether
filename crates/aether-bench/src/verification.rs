@@ -130,6 +130,7 @@ fn overhead(t: &mut Trial<'_>, idx: &Index) -> Result<Value> {
             deterministic_only: true,
         };
         let retrieval = exec::Retrieval {
+            frozen: None,
             index: idx,
             provider: None,
             mode: Mode::Lexical,
@@ -342,6 +343,7 @@ fn generation(t: &mut Trial<'_>, name: &str, idx: &Index, queries: &[Query]) -> 
             }
         }
         let request = exec::Retrieval {
+            frozen: None,
             index: idx,
             provider: t.p,
             mode: if t.p.is_some() {

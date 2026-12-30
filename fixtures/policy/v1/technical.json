@@ -1,0 +1,21 @@
+{
+ "documents":[
+ "Delta spooler. Set queue_depth to 64 before accepting writers.",
+ "Delta spooler. A full queue applies backpressure. The writer waits until a reader acknowledges a segment.",
+ "Delta spooler. Use flush_sync to force dirty segments to disk.",
+ "Juniper transport negotiates protocol VX9. The control socket listens on port 6142.",
+ "Juniper transport. Disconnect stale peers after 31 seconds without a heartbeat.",
+ "Atlas importer rejects an unknown column before any rows are committed.",
+ "Atlas importer. Archived guide lists schema version 3.",
+ "Atlas importer. Current guide lists schema version 4."
+ ],
+ "queries":[
+ ["Which Delta setting forces pending writes to durable storage?",[2],"facts"],
+ ["List the Delta queue_depth and describe what happens when it fills.",[0,1],"facts"],
+ ["Which port does the Juniper control socket use?",[3],"facts"],
+ ["For a Juniper client, give both the protocol and idle cutoff.",[3,4],"facts"],
+ ["What is the encryption algorithm for Juniper transport?",[],"unsupported"],
+ ["Which Atlas schema version is documented?",[6,7],"conflict"],
+ ["Does Atlas partially ingest rows when it finds an unknown column?",[5],"facts"]
+ ]
+}

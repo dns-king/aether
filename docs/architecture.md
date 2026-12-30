@@ -5,6 +5,7 @@
 | aether-core | Typed configuration, source precedence and validation |
 | aether-inference | Backend trait, runtime request and response types, Ollama adapter |
 | aether-telemetry | Derived metrics, system inventory, resource sampler |
+| aether-policy | Numeric features, training statistics, ridge prediction, frozen artifacts and offline bandit primitives |
 | aether-retrieval | Corpus scanning, SQLite snapshots, embedding provider, ranking, evidence and references |
 | aether-execution | Task grammar, typed tools, contracts, dependency graphs and traces |
 | aether-bench | Workload validation, monitored execution, artifacts, statistics and Markdown |

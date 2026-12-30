@@ -94,3 +94,7 @@ See [the protocol](../docs/benchmarking.md#verification-studies) and [measuremen
 ## In-process generation
 
 Follow the [native build instructions](../docs/native-inference.md) and [controlled study guide](../docs/cpu-scheduling.md). Use `bench --experiment native-threads --dry-run` to inspect a plan. Keep local results, paths, configurations and raw model responses private.
+
+## Context selection policies
+
+The [policy evaluation guide](../docs/policy-evaluation.md) describes the policy subcommands. Each study writes a UUID directory with a manifest, summary on success and a record stream where applicable. Use new dataset and model paths. Keep generated databases, matrices, coefficients and raw QA responses local.

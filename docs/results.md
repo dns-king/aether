@@ -591,3 +591,9 @@ A separate one-pass check used the same three synthetic documents, hybrid MiniLM
 | Explicit expansion and retry | Accepted 397 | Abstained | 2 |
 
 The verified native invocation took 12.87 s including process startup, loading, retrieval and verification. Backend wall was 2.40 s. The corresponding Ollama invocation took 1.70 s with 0.89 s backend wall. In the retry case native initially abstained, expanded the evidence, then accepted a value bound to [S2]. The two calls spent 14 sampled tokens against a shared maximum of 96. Ollama used 12 and abstained. One synthetic example cannot establish a recovery rate.
+
+## Frozen lexical policy
+
+The [policy study](policy-evaluation.md#cpu-study) held out 180 synthetic questions across 18 scenarios. A training-selected MMR strategy scored 0.3348 mean utility, the frozen learned strategy 0.3060 and Adaptive 0.2825. Oracle utility reached 0.3864. Learned selection saved 15.45% of MMR evidence bytes but reduced complete coverage from 60/162 to 54/162. Its paired utility difference against MMR was −0.0287 (scenario bootstrap 95% interval −0.0481 to −0.0102). Fallback occurred on 82/180 questions and 108/120 shifted questions.
+
+A separate native replay of 18 questions from this test set scored 6/18 strict total for learned and Adaptive and 5/18 for MMR. Each reached only 1/12 on strict factual answers. Median feature extraction plus decision took 10.8 µs in process. The evidence does not justify enabling learned selection by default. Historical retrieval and answer studies used different fixtures and remain separate.

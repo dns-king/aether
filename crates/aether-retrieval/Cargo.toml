@@ -9,6 +9,7 @@ default = []
 semantic-search = ["dep:vectra", "dep:tokenizers"]
 
 [dependencies]
+aether-policy.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

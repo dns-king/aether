@@ -34,6 +34,8 @@ pub struct Step {
 #[derive(Serialize)]
 pub struct Trace {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub advice: Option<ir::policy::Advice>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub verification: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retrieval: Option<ir::Times>,
@@ -97,6 +99,7 @@ pub fn run(
 }
 
 pub struct Retrieval<'a> {
+    pub frozen: Option<ir::policy::Frozen>,
     pub index: &'a ir::Index,
     pub provider: ir::Provider<'a>,
     pub limits: ir::Limits,
@@ -177,6 +180,7 @@ fn execute_request(
     let routing_ns = elapsed(route_start);
     let id = Uuid::new_v4().to_string();
     let mut trace = Trace {
+        advice: None,
         verification: None,
         retrieval: retrieval.map(|_| ir::Times::default()),
         request_id: id.clone(),
@@ -463,19 +467,41 @@ fn execute(
                 }
                 Op::SelectEvidence => {
                     let r = retrieval.context("missing corpus")?;
-                    if r.context.is_some() || r.memory.is_some() {
+                    let budget = ir::context::Budget {
+                        capacity: c.selection_capacity(),
+                        reserve: c.inference.max_output_tokens as usize,
+                        max_bytes: c.graph.max_input_bytes,
+                    };
+                    let mut settings = None;
+                    if let Some(f) = &r.frozen {
+                        reason = "Incompatible policy or budget";
+                        state = Status::Rejected;
+                        ensure!(
+                            f.shadow || (r.context.is_none() && r.memory.is_none()),
+                            "explicit settings conflict with learned policy"
+                        );
+                        let advice =
+                            f.recommend(r.index, q.input, &hits, &r.limits, budget, r.mode)?;
+                        if !f.shadow {
+                            if let Some(action) = advice.decision.selected {
+                                settings = Some(ir::policy::apply(action, &r.limits));
+                            } else {
+                                settings = Some((r.limits.clone(), Default::default()));
+                            }
+                        }
+                        tr.advice = Some(advice);
+                    }
+                    if settings.is_some() || r.context.is_some() || r.memory.is_some() {
                         reason = "Context settings or prompt budget rejected";
                         state = Status::Rejected;
-                        let opt = r.context.clone().unwrap_or_default();
+                        let (limits, opt) = settings.unwrap_or_else(|| {
+                            (r.limits.clone(), r.context.clone().unwrap_or_default())
+                        });
                         let s = r.index.optimize(
                             &hits,
                             q.input,
-                            &r.limits,
-                            ir::context::Budget {
-                                capacity: c.selection_capacity(),
-                                reserve: c.inference.max_output_tokens as usize,
-                                max_bytes: c.graph.max_input_bytes,
-                            },
+                            &limits,
+                            budget,
                             &opt,
                             std::mem::take(&mut memory),
                         )?;

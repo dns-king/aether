@@ -61,3 +61,7 @@ The [verified path](agents.md) uses the same initial policy, labels and fitting.
 ## Native token admission
 
 The byte policy remains the default selection budget. With `--backend native --exact-fit`, evidence selection is bounded by the graph input byte limit. The generation tokenizer then checks the entire formatted chat, including instructions, question, labels, memory and assistant marker. Special tokens are already included. The full requested output allowance must still fit. Overflow rejects the request without dropping the question or silently selecting a smaller evidence set. This policy checks the selected set as a whole. It does not optimize ranking in token units.
+
+## Context selection policies
+
+[Frozen selection](policy-learning.md) can choose one of seven existing strategies on a lexical-only index. Use shadow mode to retain explicit settings. Learned mode rejects conflicting selector options. The original context budgets apply after selection.

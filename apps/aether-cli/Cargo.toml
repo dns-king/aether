@@ -14,6 +14,7 @@ native-llama = ["aether-inference/native-llama"]
 semantic-search = ["aether-retrieval/semantic-search"]
 
 [dependencies]
+aether-policy.workspace = true
 aether-retrieval.workspace = true
 aether-execution.workspace = true
 ctrlc.workspace = true

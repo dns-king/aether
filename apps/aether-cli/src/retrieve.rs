@@ -36,6 +36,10 @@ pub enum Manage {
 }
 #[derive(clap::Args)]
 pub struct Query {
+    #[arg(long,value_parser=["shadow","learned"],requires="policy_artifact")]
+    pub policy_mode: Option<String>,
+    #[arg(long, alias = "artifact")]
+    pub policy_artifact: Option<PathBuf>,
     #[arg(long)]
     verify: bool,
     #[arg(long, requires = "verify")]
@@ -54,7 +58,7 @@ pub struct Query {
     #[arg(long)]
     limits: Option<PathBuf>,
     #[arg(long)]
-    json: bool,
+    pub json: bool,
     #[arg(long)]
     trace: bool,
     #[arg(long,value_parser=["legacy","top-k","cost","mmr","knapsack","adaptive"])]
@@ -214,6 +218,10 @@ impl Local {
         let start = Instant::now();
         ensure!(ask || !q.verify, "verification requires ask");
         ensure!(
+            q.mode == ir::Mode::Lexical || (q.policy_mode.is_none() && q.policy_artifact.is_none()),
+            "policy requires lexical retrieval"
+        );
+        ensure!(
             q.memory_scope.is_none() || (!q.allow_regeneration && q.recovery.is_none()),
             "recovery with scoped memory is unavailable"
         );
@@ -237,7 +245,22 @@ impl Local {
             let init = t.elapsed().as_nanos();
             let index = ir::Index::open(&path, provider.as_deref())?;
             ensure!(index.manifest.corpus == q.index, "incorrect corpus");
+            let frozen = match (&q.policy_artifact, &q.policy_mode) {
+                (Some(path), Some(mode)) => {
+                    ensure!(
+                        mode == "shadow" || q.options()?.is_none(),
+                        "learned policy conflicts with fixed settings or memory"
+                    );
+                    Some(ir::policy::Frozen {
+                        model: aether_policy::Artifact::load(path, &ir::policy::identity())?,
+                        shadow: mode == "shadow",
+                    })
+                }
+                (None, None) => None,
+                _ => anyhow::bail!("supply --policy-mode and --policy-artifact together"),
+            };
             let request = exec::Retrieval {
+                frozen,
                 context: q.options()?,
                 memory: self.memory(q)?,
                 index: &index,
@@ -319,6 +342,9 @@ impl Local {
             let trace = json!({"graph":result.trace,"embedding_init_ns":if provider.is_some(){init}else{0},"index_open_ns":index.open_ns,"generation":diagnostics});
             if q.json {
                 let mut body = json!({"status":result.status,"output":result.output,"timing":result.trace.retrieval,"generation_calls":result.trace.calls,"total_ns":result.trace.total_ns,"reason":result.trace.reason});
+                if let Some(advice) = &result.trace.advice {
+                    body["policy"] = json!(advice);
+                }
                 if q.verify {
                     body["agents"] = exec::agents::records(&result.trace);
                 }
@@ -327,6 +353,9 @@ impl Local {
                 }
                 println!("{body}")
             } else {
+                if let Some(advice) = &result.trace.advice {
+                    eprintln!("{}", json!(advice));
+                }
                 if let Some(out) = &result.output {
                     if let Some(report) = out.get("verification") {
                         println!("Verification: {report}\nRecovery: {}", out["recovery"]);
@@ -432,6 +461,10 @@ impl Local {
     pub fn inspect(&self, cmd: &Inspect, c: &Config, cancel: &Cancellation) -> Result<()> {
         use ir::context::{Budget, Policy::*};
         let (Inspect::Inspect(q) | Inspect::Compare(q)) = cmd;
+        ensure!(
+            q.policy_mode.is_none() && q.policy_artifact.is_none(),
+            "use policy recommend, search or ask for policy prediction"
+        );
         let start = Instant::now();
         let end = exec::deadline(c, start);
         guarded(c, || {

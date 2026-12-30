@@ -237,3 +237,7 @@ The [recovery controls](../fixtures/verification/recovery.json) inject a fixed f
 ## Native measurements
 
 See [native inference](native-inference.md) for setup and [CPU scheduling](cpu-scheduling.md) for study controls, comparison tiers, residency and metric denominators. Native smoke and baseline use the existing workload files and validators. A native prompt count measures newly evaluated tokens. See the native timing extension for the complete input length and reused prefix.
+
+## Context selection policies
+
+See the [offline policy study](policy-evaluation.md) for release commands, synthetic splits, candidate replay, validation-only model selection, paired comparisons and the separately gated local QA experiment.
