@@ -115,3 +115,7 @@ Management, inspection and comparison bypass the generation backend. Comparisons
 ## Verified execution
 
 [Specialized roles](agents.md) use the same router, graph validator, scheduler, tool implementations and inference session. Verified grounded graphs combine the existing component ranking and fusion into one operation, then select, generate and check. Optional expansion, regeneration and a terminal check are unrolled within eight levels. Only the reasoning role can request generation. The [verifier](verification.md) has no model or filesystem handle.
+
+## Backend selection
+
+RuntimeBackend delegates to Ollama or the optional [native llama.cpp adapter](native-inference.md). Both share the same admission, reservation, deadlines and terminal event logic. Native discovery checks headroom before opening weights. CPU weights live in AETHER. Ollama candidate samples remain external. Deterministic work and search need no generation backend.

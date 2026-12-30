@@ -86,6 +86,10 @@ fn local(body: &Value) -> Result<()> {
 impl Ollama {
     pub fn new(config: &Config) -> Result<Self> {
         config.validate()?;
+        ensure!(
+            config.inference.backend == "ollama",
+            "Ollama requires validated Ollama configuration"
+        );
         let client = Client::builder()
             .no_proxy()
             .redirect(redirect::Policy::none())
@@ -326,6 +330,7 @@ impl Backend for Ollama {
             backend_version: version.clone(),
             client_wall_ns,
             timings: Timings {
+                native: None,
                 total_duration_ns: chat.total_duration,
                 load_duration_ns: chat.load_duration,
                 prompt_eval_count: chat.prompt_eval_count,

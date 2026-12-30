@@ -108,7 +108,9 @@ impl Resources {
             *peak = (*peak).max(p.working_set_bytes);
             backend += p.working_set_bytes;
         }
-        if !s.ollama_candidates.is_empty() {
+        if s.backend_attribution == "complete" {
+            backend = 0;
+        } else if !s.ollama_candidates.is_empty() {
             self.sampled_peak_ollama_candidate_working_set_bytes = self
                 .sampled_peak_ollama_candidate_working_set_bytes
                 .max(Some(backend));
@@ -241,13 +243,25 @@ pub fn monitored_with_snapshot<T>(
 ) -> Result<(T, Resources)> {
     let mut resources = Resources::default();
     let mut monitor = Monitor::default();
-    let initial = monitor.sample();
+    let observe = |monitor: &mut Monitor| {
+        let mut sample = monitor.sample();
+        if config.inference.backend == "native" {
+            sample.backend_attribution = "complete";
+        }
+        sample
+    };
+    let initial = observe(&mut monitor);
     let snapshot = aether_inference::Snapshot {
         available_bytes: Some(initial.available_physical_bytes),
         working_set_bytes: initial
             .aether
             .iter()
-            .chain(initial.ollama_candidates.iter())
+            .chain(
+                initial
+                    .ollama_candidates
+                    .iter()
+                    .filter(|_| config.inference.backend != "native"),
+            )
             .map(|p| p.working_set_bytes)
             .reduce(u64::saturating_add),
         attribution: initial.backend_attribution,
@@ -260,7 +274,7 @@ pub fn monitored_with_snapshot<T>(
     sink(&initial).map_err(|e| e.context("initial resource sample failed"))?;
     resources.add(initial, budget);
     let mut capture = || -> Result<()> {
-        let sample = monitor.sample();
+        let sample = observe(&mut monitor);
         sink(&sample)?;
         resources.add(sample, budget);
         Ok(())

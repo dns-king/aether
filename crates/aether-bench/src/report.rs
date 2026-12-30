@@ -61,6 +61,13 @@ pub fn render(c: &Config, m: &Metadata, e: &Environment, s: &Value) -> Result<St
         mib("sampled_peak_ollama_candidate_working_set_bytes"),
         mib("sampled_peak_aether_plus_candidates_bytes")
     )?;
+    if c.inference.backend == "native" {
+        writeln!(
+            out,
+            "- AETHER including native model — {}. External runners excluded. Sampled tokens include EOG.",
+            mib("sampled_peak_aether_working_set_bytes")
+        )?;
+    }
     if let Some(kind) = s["stop_reason"]["kind"].as_str() {
         let description = match kind {
             "digest_conflict" => {

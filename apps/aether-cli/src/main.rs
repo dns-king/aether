@@ -4,7 +4,7 @@ mod retrieve;
 mod task;
 use aether_bench::{self as bench, Plan};
 use aether_core::Config;
-use aether_inference::{Backend, Cancellation, Event, Kind, Ollama, Request};
+use aether_inference::{Backend, Cancellation, Event, Kind, Request, RuntimeBackend};
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::json;
@@ -15,9 +15,21 @@ use std::{fs, path::PathBuf, process::ExitCode};
 #[command(
     name = "aether",
     version,
-    about = "Measure sequential local CPU inference with Ollama"
+    about = "Measure sequential local CPU inference with Ollama or native llama.cpp"
 )]
 struct Cli {
+    #[arg(long, global = true)]
+    backend: Option<String>,
+    #[arg(long, global = true)]
+    model_path: Option<String>,
+    #[arg(long, global = true)]
+    threads_batch: Option<u32>,
+    #[arg(long, global = true)]
+    batch_size: Option<u32>,
+    #[arg(long, global = true)]
+    micro_batch_size: Option<u32>,
+    #[arg(long, global = true)]
+    exact_fit: bool,
     #[command(subcommand)]
     command: Action,
     #[arg(long, global = true)]
@@ -70,6 +82,14 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    Backends {
+        #[arg(value_parser=["list"])]
+        command: String,
+    },
+    Model {
+        #[arg(value_parser=["inspect"])]
+        command: String,
+    },
     /// Recheck a synthetic context benchmark directory offline
     Replay {
         #[arg(long)]
@@ -136,7 +156,7 @@ enum Action {
     },
     /// Run one sequential condition (smoke by default)
     Bench {
-        #[arg(long,value_parser=["streaming","threads","output-budget","routing","overhead","selective-inference","retrieval","retrieval-scaling","incremental","grounded-qa","multilingual","context-selection","context-width","distractors","evidence-order","optimizer-qa","selective-memory","prompt-compactness","verification","citation-support","mutations","agent-overhead","verified-qa","recovery"], conflicts_with_all=["profile","workload","runs","warmups"])]
+        #[arg(long,value_parser=["native-threads","native-context","native-batch","native-cache","backend-comparison","streaming","threads","output-budget","routing","overhead","selective-inference","retrieval","retrieval-scaling","incremental","grounded-qa","multilingual","context-selection","context-width","distractors","evidence-order","optimizer-qa","selective-memory","prompt-compactness","verification","citation-support","mutations","agent-overhead","verified-qa","recovery"], conflicts_with_all=["profile","workload","runs","warmups"])]
         experiment: Option<String>,
         #[arg(long)]
         dry_run: bool,
@@ -192,6 +212,25 @@ fn execute(cli: Cli) -> Result<()> {
     flag!(cli.max_calls, "execution.max_calls");
     flag!(cli.session_tokens, "execution.session_tokens");
     flag!(cli.session_seconds, "execution.session_seconds");
+    if matches!(cli.command, Action::Backends { .. }) {
+        println!(
+            "{}",
+            json!({"ollama":true,"native":cfg!(feature="native-llama")})
+        );
+        return Ok(());
+    }
+    if matches!(cli.command, Action::Model { .. }) {
+        flags.push(("inference.backend", "native".into()));
+    } else {
+        flag!(cli.backend, "inference.backend");
+    }
+    flag!(cli.model_path, "native.model_path");
+    flag!(cli.threads_batch, "native.threads_batch");
+    flag!(cli.batch_size, "native.batch_size");
+    flag!(cli.micro_batch_size, "native.micro_batch_size");
+    if cli.exact_fit {
+        flags.push(("native.exact_fit", "true".into()));
+    }
     flag!(cli.model, "inference.model");
     flag!(cli.context, "inference.context_length");
     flag!(cli.max_tokens, "inference.max_output_tokens");
@@ -412,7 +451,21 @@ fn execute(cli: Cli) -> Result<()> {
         }
         return Ok(());
     }
-    let mut backend = Ollama::new(&c)?;
+    if let Action::Bench {
+        experiment: Some(name),
+        dry_run,
+        ..
+    } = &cli.command
+        && (name.starts_with("native-") || name == "backend-comparison")
+    {
+        if *dry_run {
+            println!("{}", bench::native::plan(&c, name))
+        } else {
+            println!("{}", bench::native::run(&c, name, cancel)?.display())
+        }
+        return Ok(());
+    }
+    let mut backend = RuntimeBackend::new(&c)?;
     match cli.command {
         Action::Replay { .. }
         | Action::Agents { .. }
@@ -428,6 +481,8 @@ fn execute(cli: Cli) -> Result<()> {
         | Action::Config { .. } => {
             unreachable!()
         }
+        Action::Backends { .. } => unreachable!(),
+        Action::Model { .. } => println!("{}", backend.inspect()?),
         Action::Doctor => {
             println!(
                 "Semantic feature: {} | embedding model: {} | local directory supplied: {}",
@@ -491,7 +546,9 @@ fn execute(cli: Cli) -> Result<()> {
                 out.flush()?;
                 Ok(())
             };
-            let meta = match backend.backend_metadata() {
+            let meta = match backend
+                .discover_until(aether_execution::deadline(&c, start), cancel.clone())
+            {
                 Ok(meta) => meta,
                 Err(err) if jsonl => {
                     use aether_inference::{Latency, State, Usage};

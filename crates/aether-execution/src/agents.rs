@@ -291,7 +291,7 @@ impl Audit {
         let template = r.context.as_ref().map(|v| v.template).unwrap_or_default();
         let render = |es: &[ir::Evidence]| ir::context::render(q, es, &[], template);
         let allowed = ir::context::Budget {
-            capacity: c.inference.context_length as usize,
+            capacity: c.selection_capacity(),
             reserve: c.inference.max_output_tokens as usize,
             max_bytes: c.graph.max_input_bytes,
         }

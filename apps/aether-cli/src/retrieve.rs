@@ -254,7 +254,7 @@ impl Local {
                     regenerate: q.allow_regeneration,
                 };
                 let calls = 1 + u64::from(options.regenerate);
-                let mut backend = Ollama::new(c)?;
+                let mut backend = RuntimeBackend::new(c)?;
                 let mut pending = Some(&mut backend);
                 let mut engine = None;
                 exec::coordinated(
@@ -278,7 +278,12 @@ impl Local {
                             end,
                             cancel.clone(),
                         )?;
-                        diagnostics = Some(g.diagnostics.clone());
+                        let mut diag = g.diagnostics.clone();
+                        diag["aether_peak"] =
+                            json!(g.resources.sampled_peak_aether_working_set_bytes);
+                        diag["combined_peak"] =
+                            json!(g.resources.sampled_peak_aether_plus_candidates_bytes);
+                        diagnostics = Some(diag);
                         Ok(g)
                     },
                     Some(&request),
@@ -291,7 +296,7 @@ impl Local {
                     c,
                     &cancel,
                     &mut |prompt, end| {
-                        let mut backend = Ollama::new(c)?;
+                        let mut backend = RuntimeBackend::new(c)?;
                         backend.discover_until(end, cancel.clone())?;
                         let mut engine = InferenceEngine::new(
                             &mut backend,
@@ -300,7 +305,12 @@ impl Local {
                             c.inference.max_output_tokens.into(),
                         )?;
                         let g = exec::generate(c, &mut engine, prompt, end, cancel.clone())?;
-                        diagnostics = Some(g.diagnostics.clone());
+                        let mut diag = g.diagnostics.clone();
+                        diag["aether_peak"] =
+                            json!(g.resources.sampled_peak_aether_working_set_bytes);
+                        diag["combined_peak"] =
+                            json!(g.resources.sampled_peak_aether_plus_candidates_bytes);
+                        diagnostics = Some(diag);
                         Ok(g)
                     },
                     start,

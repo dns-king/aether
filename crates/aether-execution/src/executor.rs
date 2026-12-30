@@ -472,7 +472,7 @@ fn execute(
                             q.input,
                             &r.limits,
                             ir::context::Budget {
-                                capacity: c.inference.context_length as usize,
+                                capacity: c.selection_capacity(),
                                 reserve: c.inference.max_output_tokens as usize,
                                 max_bytes: c.graph.max_input_bytes,
                             },
@@ -492,11 +492,10 @@ fn execute(
                     } else {
                         selected = r.index.select(&hits, &r.limits)?;
                         if r.ask {
-                            let bytes =
-                                c.inference
-                                    .context_length
-                                    .saturating_sub(c.inference.max_output_tokens)
-                                    .saturating_sub(128) as usize;
+                            let bytes = c
+                                .selection_capacity()
+                                .saturating_sub(c.inference.max_output_tokens as usize)
+                                .saturating_sub(128);
                             ir::fit(q.input, &mut selected, bytes.min(c.graph.max_input_bytes));
                         }
                         r.index.verify(&selected)?;

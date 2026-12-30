@@ -5,7 +5,7 @@ use crate::{
 };
 use aether_core::Config;
 use aether_execution as exec;
-use aether_inference::{Admission, Cancellation, InferenceEngine, Ollama, State};
+use aether_inference::{Admission, Cancellation, InferenceEngine, RuntimeBackend, State};
 use aether_retrieval::{self as ir, Build, Hit, Index, Limits, Mode, Provider, Settings, Times};
 use anyhow::{Context, Result, ensure};
 use chrono::Utc;
@@ -479,7 +479,7 @@ impl Trial<'_> {
             !c.execution.stream,
             "grounded comparison uses non-streaming generation"
         );
-        let mut backend = Ollama::new(c)?;
+        let mut backend = RuntimeBackend::new(c)?;
         let meta =
             backend.discover_until(exec::deadline(c, Instant::now()), self.cancel.clone())?;
         ensure!(meta.model.digest.is_some(), "missing model digest");

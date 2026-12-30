@@ -79,8 +79,9 @@ pub fn handle(args: Args, mode: Mode, c: &Config, cancel: Cancellation) -> Resul
         ensure!(d.accepted(), "{}", d.reason);
         return Ok(());
     }
+    let mut measurement = None;
     let mut infer = |prompt: &str, end| {
-        let mut backend = Ollama::new(c)?;
+        let mut backend = RuntimeBackend::new(c)?;
         backend.discover_until(end, cancel.clone())?;
         let mut engine =
             InferenceEngine::new(&mut backend, c, 1, c.inference.max_output_tokens.into())?;
@@ -91,6 +92,9 @@ pub fn handle(args: Args, mode: Mode, c: &Config, cancel: Cancellation) -> Resul
                 json!({"admission":generation.diagnostics["execution"]["admission"]})
             );
         }
+        measurement = Some(
+            json!({"prompt_tokens":generation.diagnostics["timings"]["prompt_eval_count"],"wall_ns":generation.diagnostics["wall_ns"],"aether_peak":generation.resources.sampled_peak_aether_working_set_bytes,"combined_peak":generation.resources.sampled_peak_aether_plus_candidates_bytes}),
+        );
         Ok(generation)
     };
     let result = if args.verified {
@@ -114,6 +118,9 @@ pub fn handle(args: Args, mode: Mode, c: &Config, cancel: Cancellation) -> Resul
         }
         if args.trace {
             body["trace"] = json!(result.trace);
+            if let Some(value) = measurement {
+                body["measurement"] = value;
+            }
         }
         writeln!(out, "{body}")?;
     } else {

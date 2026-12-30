@@ -12,3 +12,10 @@ reqwest.workspace = true
 anyhow.workspace = true
 uuid.workspace = true
 tokio.workspace = true
+sha2 = { workspace = true, optional = true }
+sysinfo = { workspace = true, optional = true }
+llama-cpp-2 = { version = "=0.1.161", optional = true, default-features = false }
+self_cell = { version = "1", optional = true }
+
+[features]
+native-llama = ["dep:llama-cpp-2", "dep:self_cell", "dep:sha2", "dep:sysinfo"]

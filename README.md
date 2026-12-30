@@ -4,7 +4,7 @@ Adaptive Execution and Task Handling Engine for Reasoning
 
 > **AETHER is in active development.** Commands, configuration options and benchmark methods may change.
 
-AETHER runs supported calculations and structured operations locally, and can use Ollama for requests that need language generation. The Rust 2024 workspace includes an explainable router, bounded sequential execution graphs, resource sampling and reproducible CPU benchmarks. Opt-in [specialized agents](docs/agents.md) coordinate bounded operations and [structured verification](docs/verification.md). They cannot execute arbitrary code.
+AETHER runs supported calculations and structured operations locally, and uses Ollama by default for requests that need language generation. An optional [native CPU backend](docs/native-inference.md) runs a compatible local GGUF in process. The Rust 2024 workspace includes an explainable router, bounded sequential execution graphs, resource sampling and reproducible CPU benchmarks. Opt-in [specialized agents](docs/agents.md) coordinate bounded operations and [structured verification](docs/verification.md). They cannot execute arbitrary code.
 
 The initial target is Windows 11 x64, an Intel Core i5-12450H (4P + 4E, 12 logical processors) and 16 GB RAM. One request runs at a time. The 8192 MiB working-set target is experimental and advisory by default. Leave room for Windows and other applications.
 
@@ -56,7 +56,7 @@ $a = '.\target\release\aether.exe'
 & $a doctor
 ```
 
-Only the model commands and inference paths need an existing Ollama server with local weights. Select an exact tag from the list. An empty list means inference is unavailable. AETHER never pulls a model or starts a service. The following examples assume the historical tag is installed.
+The default backend needs a running Ollama server with local weights for model commands and inference. Select an exact tag from the list. An empty list means inference is unavailable. AETHER never pulls a model or starts a service. The following examples assume the historical tag is installed.
 
 ```powershell
 $model = 'llama3.2:3b'
@@ -70,6 +70,18 @@ if ($LASTEXITCODE) { throw 'Inspect the smoke failure before continuing' }
 ```
 
 Ordinary inference writes text to stdout and metrics to stderr. JSON combines settings, backend details and the request record. The benchmark prints its plan to stderr and the successful run directory to stdout. A failed request gives a nonzero exit even with continuation enabled. Inspect the directory printed in the plan.
+
+## Run a local GGUF
+
+After [preparing the native toolchain](docs/native-inference.md), select a trusted Llama 3 Instruct GGUF. No server is required for native generation. See [CPU scheduling](docs/cpu-scheduling.md) for separate prefill and generation threads, measurements and cache controls.
+
+```powershell
+cargo build -p aether-cli --features native-llama --locked --release --offline
+$env:AETHER_NATIVE_MODEL_PATH = (Resolve-Path '.\models\instruct.gguf').Path
+& $a model inspect
+& $a infer --backend native --stream 'Explain attention.'
+& $a bench --experiment native-context --dry-run
+```
 
 ## Search local documents
 

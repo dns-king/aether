@@ -60,7 +60,11 @@ section!(GraphLimits {
     max_intermediate_bytes: usize,
     continue_independent: bool
 });
+section!(Native {
+ model_path:String, gpu_layers:u32,threads_batch:Option<u32>, batch_size:u32,micro_batch_size:u32,prefix_cache:bool,reuse_scope:String,exact_fit:bool
+});
 section!(Config {
+    native: Native,
     graph: GraphLimits,
     execution: Execution,
     runtime: Runtime,
@@ -70,7 +74,21 @@ section!(Config {
 });
 pub type Origins = BTreeMap<String, String>;
 
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CpuPolicy {
+    BackendDefault,
+    Fixed { prompt: u32, generation: u32 },
+    Partial,
+}
 impl Config {
+    pub fn cpu_policy(&self) -> CpuPolicy {
+        match (self.native.threads_batch, self.inference.num_thread) {
+            (None, None) => CpuPolicy::BackendDefault,
+            (Some(prompt), Some(generation)) => CpuPolicy::Fixed { prompt, generation },
+            _ => CpuPolicy::Partial,
+        }
+    }
     pub fn load(
         file: Option<&str>,
         env: impl Fn(&str) -> Option<String>,
@@ -119,6 +137,7 @@ impl Config {
             let entries = values.as_table_mut().context("invalid built-in section")?;
             let optional: &[&str] = match section.as_str() {
                 "execution" => &["max_calls", "session_seconds", "session_tokens"],
+                "native" => &["threads_batch"],
                 "inference" => &["num_thread", "keep_alive_seconds"],
                 _ => &[],
             };
@@ -179,6 +198,15 @@ impl Config {
         cfg.validate()?;
         Ok((cfg, origins))
     }
+    /// Exact mode defers token admission to the fully rendered generation prompt.
+    /// Selection still observes the graph byte limit.
+    pub fn selection_capacity(&self) -> usize {
+        if self.inference.backend == "native" && self.native.exact_fit {
+            self.graph.max_input_bytes + self.inference.max_output_tokens as usize + 128
+        } else {
+            self.inference.context_length as usize
+        }
+    }
     pub fn validate(&self) -> Result<()> {
         let g = &self.graph;
         ensure!(
@@ -209,26 +237,52 @@ impl Config {
             r.execution_mode == "cpu"
                 && i.num_gpu == 0
                 && r.max_concurrent_inference == 1
-                && i.backend == "ollama",
-            "only CPU Ollama with num_gpu=0 and one request at a time is supported"
+                && matches!(i.backend.as_str(), "ollama" | "native"),
+            "only CPU ollama or native with num_gpu=0 and one request at a time is supported"
         );
         ensure!(
             r.memory_budget_mib > 0 && (1..=86400).contains(&r.request_timeout_seconds),
             "positive memory budget and timeout (1..86400 seconds) required"
         );
         ensure!(
-            !i.model.is_empty() && !i.model.chars().any(|c| c.is_whitespace() || c.is_control()),
+            i.backend == "native"
+                || !i.model.is_empty()
+                    && !i.model.chars().any(|c| c.is_whitespace() || c.is_control()),
             "invalid model identifier"
         );
-        let addr = i
-            .base_url
-            .strip_prefix("http://")
-            .and_then(|s| s.parse::<SocketAddr>().ok())
-            .context("base_url must be http://<loopback IP>:<port>")?;
-        ensure!(
-            addr.ip().is_loopback() && addr.port() != 0 && i.base_url == format!("http://{addr}"),
-            "canonical loopback address required"
-        );
+        if i.backend == "ollama" {
+            ensure!(
+                !self.native.exact_fit,
+                "exact fitting requires native generation"
+            );
+            let addr = i
+                .base_url
+                .strip_prefix("http://")
+                .and_then(|s| s.parse::<SocketAddr>().ok())
+                .context("base_url must be http://<loopback IP>:<port>")?;
+            ensure!(
+                addr.ip().is_loopback()
+                    && addr.port() != 0
+                    && i.base_url == format!("http://{addr}"),
+                "canonical loopback address required"
+            );
+        } else {
+            let n = &self.native;
+            ensure!(
+                n.gpu_layers == 0 && i.temperature == 0.0,
+                "native supports CPU greedy generation only"
+            );
+            ensure!(
+                n.threads_batch.is_none_or(|x| (1..=1024).contains(&x))
+                    && (1..=8192).contains(&n.batch_size)
+                    && (1..=n.batch_size).contains(&n.micro_batch_size),
+                "invalid native threads or batch sizes"
+            );
+            ensure!(
+                !n.prefix_cache || !n.reuse_scope.trim().is_empty(),
+                "prefix cache requires an explicit reuse scope"
+            );
+        }
         ensure!(
             i.max_output_tokens > 0
                 && i.max_output_tokens < i.context_length

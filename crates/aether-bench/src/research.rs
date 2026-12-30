@@ -5,7 +5,7 @@ use crate::{
 };
 use aether_core::Config;
 use aether_execution::{self as exec, Graph, Intent, Policy, Status, TaskRequest};
-use aether_inference::{Cancellation, InferenceEngine, Ollama, State};
+use aether_inference::{Cancellation, InferenceEngine, RuntimeBackend, State};
 use anyhow::{Result, ensure};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};

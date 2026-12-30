@@ -38,3 +38,7 @@ Verified grounded requests use one rank operation and the original context selec
 The default performs no recovery. Add `--project-answer` for the identifier projection described in [verification](verification.md). The evidence option checks omitted applicable assertions, even when looking for a possible contradiction to an accepted answer. It may append one ranked passage within the same source, overlap, byte and prompt constraints. It preserves existing labels and avoids reranking. A single new passage cannot rule out additional contradictions. Deterministic extraction may independently reconstruct a source value after a failed claim. A recovery report retains the original decision and evidence hashes. Ambiguous sources have no ranking-based winner.
 
 Regeneration additionally allows one retry after a changed relevant context if deterministic recovery did not resolve the request. Equal candidate text is recorded as repeated. Failed or incomplete attempts cannot certify a result. Recovery is disabled for scoped memory prompts. Persistence remains confined to explicit [memory management](memory.md).
+
+## Native reasoning
+
+Select `--backend native` and supply a [compatible model](native-inference.md). Hybrid retrieval also needs the independent semantic-search feature and local embedding weights. Only reasoning invokes generation. The same engine charges a permitted retry to the existing call and token budget. Generation backend selection leaves the index format and verification rules unchanged.

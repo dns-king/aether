@@ -502,3 +502,92 @@ On a separate live hybrid run with the original MiniLM and llama3.2:3b settings,
 Eight controlled initial candidates scored 2/8 before checks, 2/8 with verification, 3/8 after projection, 5/8 after deterministic recovery and 6/8 after the permitted retry. Original scoring accepted a correct value with the wrong citation. Verification rejected it and source extraction later restored the value with a supporting reference. The final policy recovered four errors with no net loss of previously correct values. It returned three substantive answers, all correct, with three correct abstentions and two incorrect abstentions. The context byte limit and missing second required source remained unresolved.
 
 Six cases entered the evidence step, including two with initially correct strict scores. One was a wrong citation and one was already an appropriate abstention. One extra real generation used six tokens and recovered a lower-ranked fact. The two expansions added 53 serialized bytes in total. The measured final requests took 2.126 s, almost entirely the retry. The synthetic first responses cost no model time. Counting the full incremental time across four recovered cases gives about 531 ms per recovery, dominated by this single observation. Peak AETHER working set was 21.62 MiB and minimum available memory was 2,433.62 MiB. Both live studies excluded one warm-up apiece. These small results do not justify enabling recovery or verification by default.
+## Native CPU pilot
+
+These local release measurements used an i5-12450H, Llama 3.2 3B Instruct Q4_K_M (GGUF SHA-256 prefix `dde5aa3fc5ff`), Rust binding 0.1.161 and Ollama 0.40.25. The [method and metric definitions](cpu-scheduling.md) apply. The release source fingerprint began `d9bdbd8c93db`. The [native build](native-inference.md) used CPU kernels only.
+
+Native smoke completed three measured calls with two exact passes. The arithmetic result contained 227 plus explanatory prose, which failed the integer-only check. The other two returned the required ticket and routing label. Native sampled peak reached 3532 MiB.
+
+### Same weights, partially matched execution
+
+The Ollama model layer matched the native file. Each backend processed five logical messages three times with a 2048 context, greedy sampling and four requested threads. Native ran before and after the Ollama block. Each newly loaded block had five excluded warm-ups. The table gives median request wall milliseconds, excluding separate native discovery.
+
+| Workload | Native | Ollama | Byte-identical pairs |
+|---|---:|---:|---:|
+| Capital | 614 | 380 | 3/3 |
+| Medium lookup | 1744 | 687 | 0/3 |
+| Long lookup | 5240 | 715 | 0/3 |
+| Counting to a 24-sample cap | 2962 | 2715 | 3/3 |
+| Cited port | 1411 | 787 | 0/3 |
+
+Native totaled 36.01 s versus 16.64 s across the 15 measured calls per backend. Peak working set was 3548 MiB for AETHER native versus 2375 MiB for AETHER with Ollama candidates. Native passed 12/12 scored cases and Ollama 3/12. Ollama produced refusals on both synthetic lookup prompts and added punctuation after the correct citation. The counting case measures work and has no answer score. These repeated prompts do not estimate general accuracy.
+
+This is a tier 2 comparison. Ollama reported higher prompt counts, different outputs and much shorter evaluation times for some repeated inputs. Server cache behavior, template formatting, kernel builds and timing boundaries remain uncontrolled. The data do not establish an HTTP cost or an inherent backend ranking.
+
+### Independent thread settings
+
+Each condition had one warm-up per workload and two measured rounds with rotated order. All output hashes matched across settings for each workload and round. Rates below are medians. Prompt throughput uses 311 evaluated prompt tokens. Decode throughput uses 23 continuing evaluations for the 24-sample counting workload.
+
+| Prompt / generation | Prompt tokens/s | Decode tokens/s |
+|---|---:|---:|
+| Library defaults (4/4) | 60.57 | 9.41 |
+| 4/4 | 67.70 | 9.38 |
+| 8/4 | 67.60 | 9.31 |
+| 8/8 | 71.39 | 9.34 |
+| 12/4 | 73.71 | 9.64 |
+| 12/8 | 78.55 | 9.27 |
+| 12/12 | 64.49 | 7.41 |
+
+The 12/8 prompt rate exceeded explicit 4/4 by 16%. The 12/4 decode rate exceeded explicit 4/4 by about 3%. The difference between default and explicit 4/4 illustrates the uncertainty. There is no demonstrated universal optimum.
+
+### Context capacity and logical batch size
+
+Each study used identical 311-token inputs and two sampled tokens including EOG. Answers matched across conditions. Values are medians from two measured rounds per setting after warm-up.
+
+| Context | Estimated KV MiB | Allocation working-set delta MiB | Request peak MiB | First visible ms |
+|---:|---:|---:|---:|---:|
+| 1024 | 112 | 116 | 3771 | 4639 |
+| 2048 | 224 | 228 | 3659 | 4639 |
+| 4096 | 448 | 452 | 3771 | 4818 |
+
+The allocation delta uses snapshots after dropping the old context and immediately after creating the new one. Request sampling starts before replacement and can include the preceding context. The close KV estimates describe this architecture and representation only.
+
+| Logical batch | Submissions | Prompt tokens/s | First visible ms |
+|---:|---:|---:|---:|
+| 64 | 5 | 69.71 | 4579 |
+| 128 | 3 | 68.07 | 4691 |
+| 256 | 2 | 69.68 | 4584 |
+| 512 | 1 | 70.62 | 4519 |
+
+Micro-batch size stayed at 64 with 8 prompt and 4 generation threads. Median peaks stayed within 1 MiB of 3538 MiB. The 1.3% endpoint rate difference is small relative to variation between rounds. Allocation-level temporary memory was unavailable.
+
+### Experimental prefix reuse
+
+A single measured round after warm-up paired nine fresh and nine cached requests. All nine pairs matched in sampled token IDs and output bytes. Both conditions passed 6/9 strict answers. A partial-prefix request produced a truncated refusal and two color answers differed from the expected capitalization.
+
+| Input | Reused tokens | Fresh wall ms | Cached wall ms |
+|---|---:|---:|---:|
+| Identical 311-token prompt | 310 | 4800 | 245 |
+| Changed question suffix | 300 | 5115 | 918 |
+| Shorter prompt | 41 | 1172 | 491 |
+| Changed system | 0 | 1227 | 1210 |
+| Changed scope | 0 | 1350 | 1198 |
+
+Across all nine requests, newly evaluated input fell from 1206 to 539 tokens. Summed wall time fell from 20.23 to 10.24 seconds. The repeated long prefix accounts for most of the savings. Sampled peaks differed by less than 1 MiB. Token identity also limited reuse after a citation remap to six shared initial tokens. This synthetic sequence establishes a workload-specific result. Prefix reuse stays disabled by default.
+
+### End-to-end checks
+
+A separate one-pass check used the same three synthetic documents, hybrid MiniLM index, 2048 context, 48-token cap per call and four requested threads. Native used an unreachable HTTP endpoint and exact-fit admission on the verified question. Each CLI invocation created a fresh process. The Ollama runner could remain warm across CLI invocations. These are functional checks with different startup costs.
+
+| Case | Native | Ollama | Calls per backend |
+|---|---|---|---:|
+| Deterministic multiplication | 36 | 36 | 0 |
+| Hybrid search | Three records | Three records | 0 |
+| Integer-only direct request | Truncated | Truncated | 1 |
+| Calculation with explanation | 36 with a restatement | 36 with an incorrect addition explanation | 1 |
+| Grounded port question | 310 [S1] | UNKNOWN [S2] | 1 |
+| Top-one selection | 310 [S1] | Port 310 [S1] | 1 |
+| Structured verification | Accepted 310 | Abstained | 1 |
+| Explicit expansion and retry | Accepted 397 | Abstained | 2 |
+
+The verified native invocation took 12.87 s including process startup, loading, retrieval and verification. Backend wall was 2.40 s. The corresponding Ollama invocation took 1.70 s with 0.89 s backend wall. In the retry case native initially abstained, expanded the evidence, then accepted a value bound to [S2]. The two calls spent 14 sampled tokens against a shared maximum of 96. Ollama used 12 and abstained. One synthetic example cannot establish a recovery rate.

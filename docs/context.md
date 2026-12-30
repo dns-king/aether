@@ -57,3 +57,7 @@ Historical generation uses the original template. The optional compact template 
 ## Verification and recovery
 
 The [verified path](agents.md) uses the same initial policy, labels and fitting. The optional evidence step checks query-bound facts in the retained ranking and can append one eligible passage without a second query embedding. It preserves existing source labels and reports an added source separately. The verifier does not change legacy conflict-driven skips or treat a skipped answer as a verified fact.
+
+## Native token admission
+
+The byte policy remains the default selection budget. With `--backend native --exact-fit`, evidence selection is bounded by the graph input byte limit. The generation tokenizer then checks the entire formatted chat, including instructions, question, labels, memory and assistant marker. Special tokens are already included. The full requested output allowance must still fit. Overflow rejects the request without dropping the question or silently selecting a smaller evidence set. This policy checks the selected set as a whole. It does not optimize ranking in token units.

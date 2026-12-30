@@ -272,6 +272,7 @@ fn run_session<W: Write + Send>(
     let mut failures = vec![];
     let mut vram_observed = false;
     let mut budget_warning = false;
+    let mut aether_peak = None;
     let mut backend_peak = None;
     let mut combined_peak = None;
     let mut stop_reason = None;
@@ -335,6 +336,8 @@ fn run_session<W: Write + Send>(
         } else {
             totals.add(ok, correct);
             if ok && record.resources.sampling_error.is_none() {
+                aether_peak =
+                    aether_peak.max(record.resources.sampled_peak_aether_working_set_bytes);
                 backend_peak = backend_peak.max(
                     record
                         .resources
@@ -415,7 +418,7 @@ fn run_session<W: Write + Send>(
         "warmups": warm.summary(),
         "nonzero_vram_observed": vram_observed,
         "working_set_warning": budget_warning,
-        "sampled_peak_ollama_candidate_working_set_bytes": backend_peak,
+        "sampled_peak_aether_working_set_bytes":aether_peak,"sampled_peak_ollama_candidate_working_set_bytes": backend_peak,
         "sampled_peak_aether_plus_candidates_bytes": combined_peak,
         "failed_sequences": failures,
         "groups": groups

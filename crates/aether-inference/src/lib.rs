@@ -67,6 +67,8 @@ impl<'a> Request<'a> {
 }
 #[derive(Debug, Serialize, Default)]
 pub struct Timings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub native: Option<serde_json::Value>,
     pub total_duration_ns: Option<u64>,
     pub load_duration_ns: Option<u64>,
     pub prompt_eval_count: Option<u64>,
@@ -86,6 +88,7 @@ pub struct Response {
     pub backend_version: String,
 }
 pub trait Backend {
+    fn invalidate(&mut self) {}
     fn health_check(&self) -> Result<String>;
     fn list_models(&self) -> Result<Vec<Model>>;
     fn backend_metadata(&mut self) -> Result<Metadata>;
@@ -103,3 +106,8 @@ pub trait Backend {
     }
     fn generate(&mut self, request: &Request<'_>) -> Result<Response>;
 }
+
+#[cfg(feature = "native-llama")]
+mod native;
+mod runtime;
+pub use runtime::RuntimeBackend;

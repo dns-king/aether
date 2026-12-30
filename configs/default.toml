@@ -42,3 +42,14 @@ max_operations = 4096
 max_input_bytes = 65536
 max_intermediate_bytes = 1048576
 continue_independent = false
+
+[native]
+model_path = ""
+gpu_layers = 0
+batch_size = 256
+micro_batch_size = 128
+prefix_cache = false
+reuse_scope = ""
+exact_fit = false
+# threads_batch = 8
+# Generation uses inference.num_thread

@@ -90,3 +90,7 @@ Treat the entire output folder as private, including synthetic memory databases,
 ## Verification studies
 
 See [the protocol](../docs/benchmarking.md#verification-studies) and [measurements](../docs/results.md#structured-verification). The release experiments are `verification`, `citation-support`, `mutations`, `agent-overhead`, `verified-qa` and `recovery`. The last two require an installed local model. Use `replay --input` with an existing synthetic context benchmark directory for generation-free rechecking. Preserve original directories and keep logs private.
+
+## In-process generation
+
+Follow the [native build instructions](../docs/native-inference.md) and [controlled study guide](../docs/cpu-scheduling.md). Use `bench --experiment native-threads --dry-run` to inspect a plan. Keep local results, paths, configurations and raw model responses private.

@@ -316,7 +316,8 @@ impl<'a, B: Backend> InferenceEngine<'a, B> {
             "request budget exceeded"
         );
         ensure!(
-            q.settings.model == i.model
+            q.settings.backend == i.backend
+                && q.settings.model == i.model
                 && q.settings.base_url == i.base_url
                 && !q.prompt.trim().is_empty(),
             "model mismatch or empty prompt"
@@ -357,7 +358,9 @@ impl<'a, B: Backend> InferenceEngine<'a, B> {
         let deadline = self.until.unwrap_or(end).min(end);
         let mut forward = |event: Event<'_>| sink(event);
         let mut io = Delivery::new(&q.id, stream, cancel, deadline, &mut forward);
-        io.events.emit(Kind::RequestStarted)?;
+        io.events
+            .emit(Kind::RequestStarted)
+            .inspect_err(|_| self.backend.invalidate())?;
         let before = self.backend.residency_until(deadline, &io.cancel);
         if let Some(ref conflict) = before.digest_conflict {
             self.usage.rejected += 1;
@@ -492,14 +495,19 @@ impl<'a, B: Backend> InferenceEngine<'a, B> {
         u.cancelled += u64::from(io.state == State::Cancelled);
         u.timed_out += u64::from(io.state == State::TimedOut);
         u.elapsed_ns = nanos(self.started.elapsed());
-        io.events.emit(Kind::Terminal {
-            state: io.state,
-            error: error.as_deref(),
-            latency: &io.latency,
-            timings: response.as_ref().map(|r| &r.timings),
-            done_reason: response.as_ref().and_then(|r| r.done_reason.as_deref()),
-            budget: u,
-        })?;
+        if !matches!(io.state, State::Completed | State::Truncated) {
+            self.backend.invalidate();
+        }
+        io.events
+            .emit(Kind::Terminal {
+                state: io.state,
+                error: error.as_deref(),
+                latency: &io.latency,
+                timings: response.as_ref().map(|r| &r.timings),
+                done_reason: response.as_ref().and_then(|r| r.done_reason.as_deref()),
+                budget: u,
+            })
+            .inspect_err(|_| self.backend.invalidate())?;
         let execution = Execution {
             state: io.state,
             admission,

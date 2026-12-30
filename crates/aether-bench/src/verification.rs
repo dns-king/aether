@@ -304,11 +304,10 @@ fn generation(t: &mut Trial<'_>, name: &str, idx: &Index, queries: &[Query]) -> 
     let controlled = name == "recovery";
     let fixture: Value =
         serde_json::from_str(include_str!("../../../fixtures/verification/recovery.json"))?;
-    let mut backend = Ollama::new(c)?;
+    let mut backend = RuntimeBackend::new(c)?;
     let meta = backend.discover_until(exec::deadline(c, Instant::now()), t.cancel.clone())?;
     ensure!(
-        meta.model.digest.as_deref()
-            == Some("a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72")
+        meta.model.digest.as_deref() == Some(crate::historical_digest(c))
             && c.inference.max_output_tokens == 48
             && c.inference.context_length == 2048
             && c.inference.seed == 42

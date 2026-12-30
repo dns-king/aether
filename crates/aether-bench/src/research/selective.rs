@@ -178,7 +178,7 @@ fn length_stop(status: Status, generation: Option<State>) -> bool {
         || (status == Status::Partial && generation == Some(State::Truncated))
 }
 pub(super) fn run(c: &Config, dir: &Path, file: &mut File, cancel: Cancellation) -> Result<Value> {
-    let mut backend = Ollama::new(c)?;
+    let mut backend = RuntimeBackend::new(c)?;
     let meta = backend.discover_until(exec::deadline(c, Instant::now()), cancel.clone())?;
     ensure!(
         meta.model.digest.is_some(),

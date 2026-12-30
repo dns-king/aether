@@ -179,8 +179,8 @@ impl Trial<'_> {
         }
         let c = self.c;
         let generate = generating(name);
-        let mut backend = Ollama::new(c)?;
-        if generate {
+        let mut backend = generate.then(|| RuntimeBackend::new(c)).transpose()?;
+        if let Some(backend) = &mut backend {
             ensure!(!c.execution.stream, "use non-streaming generation");
             let meta =
                 backend.discover_until(exec::deadline(c, Instant::now()), self.cancel.clone())?;
@@ -188,8 +188,7 @@ impl Trial<'_> {
             ensure!(meta.model.digest.is_some(), "missing model digest");
             if matches!(name, "context-width" | "prompt-compactness") {
                 ensure!(
-                    meta.model.digest.as_deref()
-                        == Some("a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72")
+                    meta.model.digest.as_deref() == Some(crate::historical_digest(c))
                         && c.inference.max_output_tokens == 48
                         && c.inference.temperature == 0.
                         && c.inference.seed == 42
@@ -200,17 +199,22 @@ impl Trial<'_> {
         }
         let methods = arms(name);
         let count = (queries.len() * methods.len() + 1) as u64;
-        let mut engine = InferenceEngine::new(
-            &mut backend,
-            c,
-            count,
-            count * u64::from(c.inference.max_output_tokens),
-        )?;
-        if generate {
-            journal(&mut engine, self.dir)?;
+        let mut engine = backend
+            .as_mut()
+            .map(|b| {
+                InferenceEngine::new(
+                    b,
+                    c,
+                    count,
+                    count * u64::from(c.inference.max_output_tokens),
+                )
+            })
+            .transpose()?;
+        if let Some(engine) = &mut engine {
+            journal(engine, self.dir)?;
             let warm = exec::generate(
                 c,
-                &mut engine,
+                engine,
                 "Return only OK.",
                 exec::deadline(c, Instant::now()),
                 self.cancel.clone(),
@@ -274,7 +278,7 @@ impl Trial<'_> {
                 let g = if generate && !s.report.abstain {
                     Some(exec::generate(
                         c,
-                        &mut engine,
+                        engine.as_mut().context("missing generation engine")?,
                         &s.prompt,
                         exec::deadline(c, start),
                         self.cancel.clone(),
