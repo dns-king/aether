@@ -33,6 +33,8 @@ pub struct Step {
 }
 #[derive(Serialize)]
 pub struct Trace {
+    #[serde(skip)]
+    pub ranking: Vec<ir::Hit>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub advice: Option<ir::policy::Advice>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -180,6 +182,7 @@ fn execute_request(
     let routing_ns = elapsed(route_start);
     let id = Uuid::new_v4().to_string();
     let mut trace = Trace {
+        ranking: vec![],
         advice: None,
         verification: None,
         retrieval: retrieval.map(|_| ir::Times::default()),
@@ -428,6 +431,7 @@ fn execute(
                             &r.limits,
                             tr.retrieval.as_mut().unwrap(),
                         )?;
+
                         json!({"generation":r.index.manifest.generation,"fingerprint":r.index.manifest.fingerprint,"hits":hits})
                     } else {
                         json!({"corpus":r.index.manifest.corpus,"fingerprint":r.index.manifest.fingerprint})
@@ -466,6 +470,7 @@ fn execute(
                     json!(memory)
                 }
                 Op::SelectEvidence => {
+                    tr.ranking = hits.clone();
                     let r = retrieval.context("missing corpus")?;
                     let budget = ir::context::Budget {
                         capacity: c.selection_capacity(),

@@ -120,3 +120,21 @@ Management, inspection and comparison bypass the generation backend. Comparisons
 ## Backend selection
 
 RuntimeBackend delegates to Ollama or the optional [native llama.cpp adapter](native-inference.md). Both share the same admission, reservation, deadlines and terminal event logic. Native discovery checks headroom before opening weights. CPU weights live in AETHER. Ollama candidate samples remain external. Deterministic work and search need no generation backend.
+
+## Local application
+
+```text
+PowerShell CLI  ────────────────────────────┐
+Browser → Axum → bounded queue → worker ────┤
+                                            ▼
+                                app / execution services
+                                   ├─ route → graph → tools
+                                   ├─ index → rank → select → verify
+                                   ├─ admission → Ollama or native
+                                   └─ suite → audit → paired reports
+Monitor → sampled system state      Worker → bounded event history
+```
+
+The CLI package hosts HTTP-independent application functions in `src/app.rs` and `src/app/service`. Both adapters reuse the graph executor, selector, verification library and suite. The API uses typed tasks and replies. Transport handles loopback and origin checks, session keys, body limits, IDs and a bounded job channel. Every generation runs on one dedicated synchronous worker outside the HTTP Tokio runtime. A separate joined monitor refreshes memory and checks Ollama inventory without loading weights. Model discovery and generation stay on the worker. The browser polls recent events while a job is active and refreshes system status every five seconds while visible.
+
+The application captures candidate IDs from the ranking used for selection. The additional ranking field is excluded from normal CLI trace serialization. The suite remains the authority for sample identities, confidence intervals and dominance. The browser displays those statistics. It never computes a replacement score.

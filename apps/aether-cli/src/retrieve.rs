@@ -121,7 +121,7 @@ impl Local {
         ensure!(!p.is_symlink(), "index cannot be a symlink");
         Ok(p)
     }
-    fn provider(&self, dense: bool) -> Result<Option<Box<dyn ir::EmbeddingProvider>>> {
+    pub(super) fn provider(&self, dense: bool) -> Result<Option<Box<dyn ir::EmbeddingProvider>>> {
         if !dense {
             return Ok(None);
         }

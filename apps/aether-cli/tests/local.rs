@@ -1757,3 +1757,176 @@ fn suite_plans_do_not_require_weights_or_create_runs() {
         }
     }
 }
+
+#[cfg(feature = "dashboard")]
+mod dashboard {
+    use super::*;
+    use std::process::{Child, Stdio};
+    struct Server {
+        child: Child,
+        host: String,
+        key: String,
+        _home: tempfile::TempDir,
+    }
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+    impl Server {
+        fn start(m: &Mock) -> Self {
+            let home = tempfile::tempdir().unwrap();
+            let mut child = isolated_cli()
+                .current_dir(home.path())
+                .args([
+                    "serve",
+                    "--no-browser",
+                    "--port",
+                    "0",
+                    "--base-url",
+                    &m.config.inference.base_url,
+                ])
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut line = String::new();
+            BufReader::new(child.stdout.take().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            let host = line
+                .split_whitespace()
+                .nth(1)
+                .unwrap()
+                .trim_start_matches("http://")
+                .trim_end_matches('/')
+                .to_owned();
+            assert!(host.starts_with("127.0.0.1:"));
+            let mut server = Self {
+                child,
+                host,
+                key: String::new(),
+                _home: home,
+            };
+            assert_eq!(server.http("GET", "health", "", "").0, 401);
+            assert_eq!(
+                server
+                    .http("POST", "session", "", "Origin: https://example.invalid\r\n")
+                    .0,
+                403
+            );
+            server.key = server.http("POST", "session", "", "").1["token"]
+                .as_str()
+                .unwrap()
+                .into();
+            server
+        }
+        fn http(&self, method: &str, path: &str, body: &str, extra: &str) -> (u16, Value) {
+            let mut stream = TcpStream::connect(&self.host).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            let host = if extra == "bad" {
+                "example.invalid"
+            } else {
+                &self.host
+            };
+            let extra = if extra == "bad" { "" } else { extra };
+            write!(stream,"{method} /api/v1/{path} HTTP/1.1\r\nHost: {host}\r\nX-Aether: local\r\nAuthorization: Bearer {}\r\n{extra}Content-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",self.key,body.len()).unwrap();
+            let mut s = String::new();
+            let _ = stream.read_to_string(&mut s);
+            let (head, text) = s.split_once("\r\n\r\n").unwrap();
+            (
+                head.split_whitespace().nth(1).unwrap().parse().unwrap(),
+                serde_json::from_str(text).unwrap(),
+            )
+        }
+        fn send(&self, path: &str, b: Value) -> String {
+            let (code, v) = self.http("POST", path, &b.to_string(), "");
+            assert_eq!(code, 202, "{v}");
+            v["id"].as_str().unwrap().into()
+        }
+        fn wait(&self, id: &str) -> Value {
+            for _ in 0..500 {
+                let v = self.http("GET", &format!("requests/{id}"), "", "").1;
+                if !v["result"].is_null() {
+                    let e = v["events"].as_array().unwrap();
+                    assert!(
+                        e.windows(2)
+                            .all(|w| w[0]["sequence"].as_u64() < w[1]["sequence"].as_u64())
+                    );
+                    assert_eq!(e.last().unwrap()["kind"], "terminal");
+                    assert_eq!(e.iter().filter(|x| x["kind"] == "terminal").count(), 1);
+                    return v["result"].clone();
+                }
+                thread::sleep(Duration::from_millis(20))
+            }
+            panic!("no terminal result")
+        }
+    }
+    #[test]
+    fn offline_dashboard() {
+        let m = Mock::new(|_| panic!("unexpected inference"));
+        let s = Server::start(&m);
+        assert_eq!(s.http("GET", "health", "", "bad").0, 403);
+        for k in [
+            "health",
+            "system",
+            "models",
+            "config",
+            "capabilities",
+            "indexes",
+            "benchmarks",
+        ] {
+            assert_eq!(s.http("GET", k, "", "").0, 200)
+        }
+        for b in [
+            json!({"prompt":"test","index":"../secret"}),
+            json!({"prompt":"test","backend":"remote"}),
+            json!({"prompt":"test","index":"example","mode":"dense"}),
+        ] {
+            assert_eq!(s.http("POST", "search", &b.to_string(), "").0, 422)
+        }
+        assert_eq!(s.http("POST", "run", &"x".repeat(65537), "").0, 413);
+        assert_eq!(
+            s.http("POST", "search", r#"{"prompt":"q","index":"missing"}"#, "")
+                .0,
+            404
+        );
+        let p = "Calculate (25 + 5) / 3";
+        let r = s.wait(&s.send("run", json!({"prompt":p})));
+        let cmd = isolated_cli().args(["run", p, "--json"]).output().unwrap();
+        let v: Value = serde_json::from_slice(&cmd.stdout).unwrap();
+        assert_eq!(r["data"]["output"], v["output"]);
+        assert_eq!(r["data"]["output"], 10);
+        assert_eq!(r["data"]["trace"]["calls"], 0);
+        let r = s.wait(&s.send("search", json!({"prompt":"Which port does Aria T0 use?"})));
+        assert!(!r["data"]["candidates"].as_array().unwrap().is_empty());
+        assert!(!r.to_string().contains("Users"));
+        let example = s.wait(&s.send("benchmarks/example/audit", json!({})));
+        assert_eq!(example["data"]["audit"]["valid"], true);
+    }
+    #[test]
+    fn bounded_jobs() {
+        let m = Mock::new(|_| "stall_body".into());
+        let s = Server::start(&m);
+        let p = json!({"prompt":"Explain fractions."});
+        let id = s.send("infer", p.clone());
+        for _ in 0..200 {
+            if !m.requests.lock().unwrap().is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10))
+        }
+        let q = s.send("run", json!({"prompt":"Calculate 2 + 2"}));
+        let next = s.send("run", json!({"prompt":"Calculate 2 + 2"}));
+        assert_eq!(s.http("POST", "infer", &p.to_string(), "").0, 429);
+        assert_eq!(s.http("GET", "health", "", "").0, 200);
+        for key in [&q, &id] {
+            s.http("POST", &format!("requests/{key}/cancel"), "", "");
+            assert_eq!(s.wait(key)["status"], "cancelled")
+        }
+        assert_eq!(s.wait(&next)["data"]["output"], 4);
+        assert_eq!(m.requests.lock().unwrap().len(), 1)
+    }
+}

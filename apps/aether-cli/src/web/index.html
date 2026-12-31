@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AETHER · Local console</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <script type="module" src="/ui.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg
+          width="33"
+          height="34"
+          viewBox="0 0 34 34"
+          fill="none"
+          stroke="#55e1bc"
+          stroke-width="3"
+        >
+          <path d="M2 29L17 4L32 29H24L17 17L10 29H2M14 29H20" /></svg
+        >AETHER
+      </div>
+      <small>Workspace</small>
+      <nav></nav>
+      <footer>
+        <b>Local session</b><br />Loopback only · CPU<br /><span
+          id="version"
+        ></span>
+      </footer>
+    </aside>
+    <main>
+      <header>
+        <span>AETHER &nbsp; / &nbsp; <b id="current"></b></span
+        ><span class="grow"></span
+        ><span id="state" role="status">Connecting</span
+        ><button id="theme">Dark mode</button>
+      </header>
+      <div id="body">
+        <div class="row">
+          <h1></h1>
+          <span class="grow"></span
+          ><button id="cancel" hidden>Cancel request</button>
+        </div>
+        <div id="notice" role="status"></div>
+        <section id="overview">
+          <div class="tiles" id="meters"></div>
+          <div class="grid">
+            <article>
+              <div class="row">
+                <h2>Memory usage</h2>
+                <small>Physical RAM · GiB</small>
+              </div>
+              <div id="memory"></div>
+              <div class="row">
+                <span>System memory in use</span><span id="samples"></span>
+              </div>
+            </article>
+            <article>
+              <h2>Runtime capabilities</h2>
+              <div id="features"></div>
+            </article>
+          </div>
+          <div class="grid">
+            <article>
+              <h2>Recent requests</h2>
+              <div id="recent"></div>
+            </article>
+            <article>
+              <h2>Offline walkthrough</h2>
+              <p>
+                Run a calculation, follow its graph and check a cited answer. No
+                model required.
+              </p>
+              <button class="primary" id="start">Open playground →</button>
+            </article>
+          </div>
+        </section>
+        <section id="playground" hidden>
+          <article>
+            <div class="row">
+              <h2>Task input</h2>
+              <select id="examples" aria-label="Example task"></select>
+            </div>
+            <textarea id="prompt" aria-label="Prompt"></textarea>
+            <div class="row">
+              <select id="mode" aria-label="Execution mode">
+                <option value="run">Automatic</option>
+                <option value="tool">Deterministic only</option>
+                <option value="infer">Direct inference</option>
+                <option value="verified">Verified execution</option>
+                <option value="plan">Plan only</option>
+                <option value="route">Route only</option></select
+              ><label>Token cap <input id="cap" type="number" min="1" /></label
+              ><span class="grow"></span
+              ><button class="primary" id="run">Run task</button>
+            </div>
+          </article>
+          <div id="taskout"></div>
+        </section>
+        <section id="graph" hidden>
+          <article>
+            <h2>Execution graph</h2>
+            <p>
+              Follow node IDs in execution order. Arrows identify each node’s
+              inputs. Run or plan a task to begin.
+            </p>
+            <div id="nodes"></div>
+            <div id="node"></div>
+          </article>
+        </section>
+        <section id="retrieval" hidden>
+          <article>
+            <h2>Evidence query</h2>
+            <div class="row">
+              <label
+                >Index
+                <select id="index"></select></label
+              ><label
+                >Ranking
+                <select id="ranking">
+                  <option>lexical</option>
+                  <option>dense</option>
+                  <option>hybrid</option>
+                </select></label
+              ><label
+                >Selector
+                <select id="selector">
+                  <option>legacy</option>
+                  <option>top-k</option>
+                  <option>cost</option>
+                  <option>mmr</option>
+                  <option>knapsack</option>
+                  <option>adaptive</option>
+                  <option>learned</option>
+                </select></label
+              >
+            </div>
+            <textarea aria-label="Question" id="question">
+Which port does Aria T0 use?</textarea>
+            <div class="row">
+              <button id="search" class="primary">Search</button
+              ><button id="inspect">Inspect evidence</button
+              ><button id="ask">Ask model</button
+              ><label><input type="checkbox" id="checked" /> Verify</label
+              ><label
+                ><input type="checkbox" id="recover" disabled /> Expand
+                once</label
+              >
+            </div>
+            <p id="availability"></p>
+          </article>
+          <div id="evidence"></div>
+        </section>
+        <section id="verification" hidden>
+          <article>
+            <h2>Structured claim</h2>
+            <p>
+              Check a supplied answer against explicit references. A supported
+              binding does not establish real-world correctness.
+            </p>
+            <textarea id="claim" aria-label="Candidate JSON"></textarea
+            ><button class="primary" id="verify">Verify candidate</button>
+          </article>
+          <div id="findings"></div>
+        </section>
+        <section id="benchmarks" hidden>
+          <article>
+            <h2>Saved benchmark runs</h2>
+            <p>
+              Example data is a frozen public snapshot. Local runs must pass the
+              suite audit before display.
+            </p>
+            <div class="row">
+              <select aria-label="Baseline run" id="base"></select
+              ><button class="primary" id="audit">Inspect run</button
+              ><button id="export" disabled>Export summary</button>
+            </div>
+            <div class="row">
+              <select aria-label="Comparison run" id="other"></select
+              ><button id="compare">Compare</button>
+            </div>
+          </article>
+          <div id="report"></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

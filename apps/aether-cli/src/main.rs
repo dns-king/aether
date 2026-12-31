@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
+mod app;
 mod retention;
 mod retrieve;
+#[cfg(feature = "dashboard")]
+mod server;
 mod task;
 use aether_bench::{self as bench, Plan};
 use aether_core::Config;
@@ -82,6 +85,15 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    #[cfg(feature = "dashboard")]
+    Serve {
+        #[arg(long, default_value_t = 8181)]
+        port: u16,
+        #[arg(long)]
+        no_browser: bool,
+        #[arg(long)]
+        policy_artifact: Option<PathBuf>,
+    },
     /// Plan, execute and audit matched benchmark suites.
     Suite {
         #[command(subcommand)]
@@ -402,6 +414,24 @@ fn execute(mut cli: Cli) -> Result<()> {
         model: cli.embedding_model,
         weights: cli.model_dir,
     };
+    #[cfg(feature = "dashboard")]
+    if let Action::Serve {
+        port,
+        no_browser,
+        policy_artifact,
+    } = &cli.command
+    {
+        let stop = cancel.clone();
+        ctrlc::set_handler(move || stop.cancel())?;
+        return server::serve(
+            c,
+            local,
+            *port,
+            *no_browser,
+            policy_artifact.clone(),
+            cancel,
+        );
+    }
     match &cli.command {
         Action::Suite { command } => {
             use bench::policy::suite as s;
@@ -627,6 +657,8 @@ fn execute(mut cli: Cli) -> Result<()> {
     }
     let mut backend = RuntimeBackend::new(&c)?;
     match cli.command {
+        #[cfg(feature = "dashboard")]
+        Action::Serve { .. } => unreachable!(),
         Action::Replay { .. }
         | Action::Agents { .. }
         | Action::Verify { .. }

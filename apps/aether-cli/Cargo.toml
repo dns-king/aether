@@ -9,11 +9,16 @@ name = "aether"
 path = "src/main.rs"
 
 [features]
-default = []
+default = ["dashboard"]
+dashboard = ["dep:axum","dep:tokio","dep:uuid"]
 native-llama = ["aether-inference/native-llama"]
 semantic-search = ["aether-retrieval/semantic-search"]
 
 [dependencies]
+serde.workspace = true
+uuid = { workspace=true, optional=true }
+tokio = { workspace=true, optional=true }
+axum = {version="0.8",default-features=false,features=["http1","tokio","json"],optional=true}
 aether-policy.workspace = true
 aether-retrieval.workspace = true
 aether-execution.workspace = true

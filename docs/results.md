@@ -79,7 +79,7 @@ The sampled sums stayed below the advisory 8,192 MiB budget. Shared pages may co
 
 The [artifact guide](../benchmarks/README.md) explains how to locate local records by run ID. Raw outputs remain private and excluded from Git. The independent audit recomputed request counts, answers, ordering, timing, throughput, memory peaks and all 27 summary groups. The manifests record a dirty checkout and no commit ID. Input fingerprints identify the configuration and fixtures, but the exact source revision cannot be recovered from those hashes.
 
-To repeat the resident condition, use the [release build instructions](../README.md#build-and-run), verify the model digest, run the gated real-chat test once, then run smoke and baseline without changing settings. Confirm residency before comparing samples. Record power state and background activity alongside future runs. See [measurement definitions and the optional historical procedure](benchmarking.md). No controlled comparison with the Python workflow was performed.
+To repeat the resident condition, use the [release build instructions](cli.md#build-and-run), verify the model digest, run the gated real-chat test once, then run smoke and baseline without changing settings. Confirm residency before comparing samples. Record power state and background activity alongside future runs. See [measurement definitions and the optional historical procedure](benchmarking.md). No controlled comparison with the Python workflow was performed.
 
 ## Follow-up validation
 

@@ -21,20 +21,21 @@ pub fn generate(
     deadline: Instant,
     cancel: Cancellation,
 ) -> Result<Generation> {
+    generate_with_events(c, engine, prompt, deadline, cancel, &mut |_| Ok(()))
+}
+pub fn generate_with_events(
+    c: &Config,
+    engine: &mut InferenceEngine<'_, impl Backend>,
+    prompt: &str,
+    deadline: Instant,
+    cancel: Cancellation,
+    sink: &mut aether_inference::Consumer<'_>,
+) -> Result<Generation> {
     let q = Request::new(&c.inference, prompt, None);
     let (result, resources) = monitored_with_snapshot(
         c,
         |_| Ok(()),
-        |snapshot| {
-            engine.execute_until(
-                &q,
-                c.execution.stream,
-                snapshot,
-                cancel,
-                &mut |_| Ok(()),
-                deadline,
-            )
-        },
+        |snapshot| engine.execute_until(&q, c.execution.stream, snapshot, cancel, sink, deadline),
     )?;
     let out = result?;
     let tokens = out.response.as_ref().and_then(|v| v.timings.eval_count);

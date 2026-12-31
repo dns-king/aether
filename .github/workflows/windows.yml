@@ -1,0 +1,20 @@
+name: Windows checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  default:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt clippy
+      - run: cargo fetch --locked
+      - run: cargo fmt --all -- --check
+      - run: cargo check --workspace --all-targets --locked --offline
+      - run: cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+      - run: cargo test --workspace --locked --offline
+      - run: cargo test --workspace --release --locked --offline
+      - run: cargo build -p aether-cli --no-default-features --locked --offline
+      - run: cargo build -p aether-cli --release --locked --offline
+      - run: .\target\release\aether.exe suite run --profile smoke
+      - run: pwsh -File scripts/package.ps1

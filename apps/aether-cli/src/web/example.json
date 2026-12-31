@@ -1,0 +1,596 @@
+{
+  "id": "example",
+  "profile": "smoke",
+  "status": "complete",
+  "audit": {
+    "records": 172,
+    "summary": "e3a9036d852513c86040acad7c2cc3ff9851f8113631360e0759e080e975111f",
+    "valid": true
+  },
+  "revision": "9173aa2fd9b32bca1fdc40bf73613ade37ab5652",
+  "datasets": {
+    "routing": "8ebb7e2266e1653bdd75efa84000b3d4f55e11be821aa3bf31a2b3057dd6f832",
+    "verification": "50153c3e41babf743f39ecc5506c466aeff91c0eaff55e2eb119d93064738d5a",
+    "retrieval": "e910e3531772fbb8fa11dbee4596441dcbcc6b88e3f0afb9370fb5744186b484",
+    "fresh": "e910e3531772fbb8fa11dbee4596441dcbcc6b88e3f0afb9370fb5744186b484"
+  },
+  "results": {
+    "fresh": {
+      "peak_bytes": 20750336,
+      "frontier": [
+        "Adaptive",
+        "Cost",
+        "Top1",
+        "Top3",
+        "Top5",
+        "minus128"
+      ],
+      "conditions": {
+        "Adaptive": {
+          "quality": {
+            "mean": 0.6387454875598365,
+            "n": 10,
+            "median": 0.8523912979220243,
+            "p95": null
+          },
+          "ns": {
+            "mean": 137870.0,
+            "n": 10,
+            "median": 139400.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 337.7,
+            "n": 10,
+            "median": 245.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.7777777777777778,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Cost": {
+          "quality": {
+            "mean": 0.5552707868252591,
+            "n": 10,
+            "median": 0.842508591624998,
+            "p95": null
+          },
+          "ns": {
+            "mean": 128870.0,
+            "n": 10,
+            "median": 124650.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 268.1,
+            "n": 10,
+            "median": 280.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.6666666666666666,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Knapsack": {
+          "quality": {
+            "mean": 0.5663944127200615,
+            "n": 10,
+            "median": 0.837347494553377,
+            "p95": null
+          },
+          "ns": {
+            "mean": 178820.0,
+            "n": 10,
+            "median": 168950.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 373.0,
+            "n": 10,
+            "median": 291.5,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.6666666666666666,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Legacy": {
+          "quality": {
+            "mean": 0.5614027471791406,
+            "n": 10,
+            "median": 0.8384599554107357,
+            "p95": null
+          },
+          "ns": {
+            "mean": 136220.0,
+            "n": 10,
+            "median": 135750.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 274.8,
+            "n": 10,
+            "median": 206.5,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.6666666666666666,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Mmr": {
+          "quality": {
+            "mean": 0.6391888997578554,
+            "n": 10,
+            "median": 0.8410763271626887,
+            "p95": null
+          },
+          "ns": {
+            "mean": 143350.0,
+            "n": 10,
+            "median": 147200.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 361.8,
+            "n": 10,
+            "median": 282.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.7777777777777778,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Oracle": {
+          "quality": {
+            "mean": 0.7100995911574781,
+            "n": 10,
+            "median": 0.8981611111111112,
+            "p95": null
+          },
+          "ns": {
+            "mean": 112150.0,
+            "n": 10,
+            "median": 109900.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 203.3,
+            "n": 10,
+            "median": 82.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.7777777777777778,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Random": {
+          "quality": {
+            "mean": 0.5440793809582278,
+            "n": 10,
+            "median": 0.837347494553377,
+            "p95": null
+          },
+          "ns": {
+            "mean": 154800.0,
+            "n": 10,
+            "median": 130700.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 336.9,
+            "n": 10,
+            "median": 280.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.6666666666666666,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Rule": {
+          "quality": {
+            "mean": 0.6924934260105683,
+            "n": 10,
+            "median": 0.8725408973113056,
+            "p95": null
+          },
+          "ns": {
+            "mean": 115680.0,
+            "n": 10,
+            "median": 116600.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 257.2,
+            "n": 10,
+            "median": 207.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.7777777777777778,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Top1": {
+          "quality": {
+            "mean": 0.44343141169521694,
+            "n": 10,
+            "median": 0.2749430091185411,
+            "p95": null
+          },
+          "ns": {
+            "mean": 110330.0,
+            "n": 10,
+            "median": 111600.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 156.5,
+            "n": 10,
+            "median": 67.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.4444444444444444,
+            "n": 9,
+            "median": 0.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Top3": {
+          "quality": {
+            "mean": 0.5850902835244105,
+            "n": 10,
+            "median": 0.8645135651663263,
+            "p95": null
+          },
+          "ns": {
+            "mean": 118220.0,
+            "n": 10,
+            "median": 118550.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 283.4,
+            "n": 10,
+            "median": 202.5,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.6666666666666666,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "Top5": {
+          "quality": {
+            "mean": 0.6375333016089504,
+            "n": 10,
+            "median": 0.8396309793758774,
+            "p95": null
+          },
+          "ns": {
+            "mean": 124950.0,
+            "n": 10,
+            "median": 124500.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 367.8,
+            "n": 10,
+            "median": 285.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.7777777777777778,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "count3": {
+          "quality": {
+            "mean": 0.5975902835244106,
+            "n": 10,
+            "median": 0.8645135651663263,
+            "p95": null
+          },
+          "ns": {
+            "mean": 125980.0,
+            "n": 10,
+            "median": 120950.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 280.6,
+            "n": 10,
+            "median": 198.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.6666666666666666,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "depth10": {
+          "quality": {
+            "mean": 0.6391888997578554,
+            "n": 10,
+            "median": 0.8410763271626887,
+            "p95": null
+          },
+          "ns": {
+            "mean": 138670.0,
+            "n": 10,
+            "median": 136450.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 361.8,
+            "n": 10,
+            "median": 282.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.7777777777777778,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "minus128": {
+          "quality": {
+            "mean": 0.5338015266352725,
+            "n": 10,
+            "median": 0.8390942028985507,
+            "p95": null
+          },
+          "ns": {
+            "mean": 125630.0,
+            "n": 10,
+            "median": 124550.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 268.9,
+            "n": 10,
+            "median": 174.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.6666666666666666,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        },
+        "plus128": {
+          "quality": {
+            "mean": 0.643341493893863,
+            "n": 10,
+            "median": 0.8522652092998874,
+            "p95": null
+          },
+          "ns": {
+            "mean": 136760.0,
+            "n": 10,
+            "median": 136350.0,
+            "p95": null
+          },
+          "bytes": {
+            "mean": 396.5,
+            "n": 10,
+            "median": 316.0,
+            "p95": null
+          },
+          "complete": {
+            "mean": 0.7777777777777778,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "tokens": {
+            "mean": 0.0,
+            "n": 10,
+            "median": 0.0,
+            "p95": null
+          }
+        }
+      }
+    },
+    "retrieval": {
+      "peak_bytes": 20545536,
+      "frontier": [],
+      "conditions": {
+        "lexical": {
+          "quality": {
+            "mean": 0.787037037037037,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "ns": {
+            "mean": 11240.0,
+            "n": 10,
+            "median": 10850.0,
+            "p95": null
+          },
+          "r1": {
+            "mean": 0.5555555555555556,
+            "n": 9,
+            "median": 0.5,
+            "p95": null
+          },
+          "r3": {
+            "mean": 0.8148148148148148,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "r5": {
+            "mean": 0.9259259259259258,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          },
+          "ndcg10": {
+            "mean": 0.8444622416340448,
+            "n": 9,
+            "median": 1.0,
+            "p95": null
+          }
+        }
+      }
+    },
+    "routing": {
+      "peak_bytes": 17371136,
+      "frontier": [],
+      "conditions": {
+        "router": {
+          "quality": {
+            "mean": 1.0,
+            "n": 6,
+            "median": 1.0,
+            "p95": null
+          },
+          "ns": {
+            "mean": 19416.666666666668,
+            "n": 6,
+            "median": 7350.0,
+            "p95": null
+          }
+        }
+      }
+    },
+    "verification": {
+      "peak_bytes": 17604608,
+      "frontier": [],
+      "conditions": {
+        "verify": {
+          "quality": {
+            "mean": 1.0,
+            "n": 6,
+            "median": 1.0,
+            "p95": null
+          },
+          "ns": {
+            "mean": 10533.333333333334,
+            "n": 6,
+            "median": 3950.0,
+            "p95": null
+          }
+        }
+      }
+    }
+  }
+}

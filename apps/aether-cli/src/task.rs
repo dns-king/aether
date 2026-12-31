@@ -1,6 +1,6 @@
 use super::*;
 use aether_execution::{self as execution, Graph, Status, TaskRequest};
-use aether_inference::InferenceEngine;
+
 use std::io::Read;
 #[derive(clap::Args)]
 pub struct Args {
@@ -81,11 +81,7 @@ pub fn handle(args: Args, mode: Mode, c: &Config, cancel: Cancellation) -> Resul
     }
     let mut measurement = None;
     let mut infer = |prompt: &str, end| {
-        let mut backend = RuntimeBackend::new(c)?;
-        backend.discover_until(end, cancel.clone())?;
-        let mut engine =
-            InferenceEngine::new(&mut backend, c, 1, c.inference.max_output_tokens.into())?;
-        let generation = execution::generate(c, &mut engine, prompt, end, cancel.clone())?;
+        let generation = app::generate(c, prompt, end, &cancel, &mut |_| Ok(()))?;
         if c.execution.memory_policy != aether_core::Policy::Observe {
             eprintln!(
                 "{}",
@@ -97,19 +93,7 @@ pub fn handle(args: Args, mode: Mode, c: &Config, cancel: Cancellation) -> Resul
         );
         Ok(generation)
     };
-    let result = if args.verified {
-        execution::coordinated(
-            q,
-            c,
-            &cancel,
-            &mut infer,
-            None,
-            std::time::Instant::now(),
-            Default::default(),
-        )
-    } else {
-        execution::run(q, c, &cancel, &mut infer)
-    };
+    let result = app::execute(q, c, &cancel, &mut infer, args.verified);
     if args.json {
         let mut body =
             json!({"status":result.status,"output":result.output,"reason":result.trace.reason});
