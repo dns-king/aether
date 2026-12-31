@@ -1,5 +1,7 @@
 # Measuring direct inference
 
+For matched experiments across components, start with the [suite commands](reproducibility.md). The [protocol](experimental-methodology.md) defines pairing, warm-ups, denominators and uncertainty. The [results table](results.md#matched-experiments) links the measured comparisons to their controls. The individual benchmark commands below remain available.
+
 The [target laptop results](results.md) document the measured profiles and the independent Windows memory check. The procedure below describes how to collect another run.
 
 Use a release build on the target laptop. Record power mode, mains status, background activity and other Ollama users alongside the run. Avoid swapping weights, changing server settings or running another benchmark during a condition. Record the build revision separately if running outside the checkout. Git metadata describes the checkout at execution, which may differ from the binary. Rebuild before collecting results.

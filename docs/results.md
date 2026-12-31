@@ -1,5 +1,7 @@
 # Local inference on the i5-12450H
 
+See [matched experiments](#matched-experiments) for the latest cross-component comparisons. Earlier measurements below retain their original workloads and configurations.
+
 On 27 December 2026 UTC, AETHER completed all **36 measured baseline requests** with the model resident. It generated **1,119 tokens in 118.558 seconds of backend generation time**, or **9.44 tokens/s**. Across the full 148.625 seconds of client request time, the same output averaged **7.53 tokens/s**. The complete benchmark took 159.99 seconds including warm-up, sampling setup, residency checks and reporting.
 
 These are the runs after correcting attribution of Ollama's Windows runner. The earlier sampler missed `llama-server.exe`. Use the corrected runs for memory comparisons. Both runs used the same model and settings as their respective predecessors. Background load and sampling differed, so the timing differences cannot establish a speedup.
@@ -597,3 +599,24 @@ The verified native invocation took 12.87 s including process startup, loading, 
 The [policy study](policy-evaluation.md#cpu-study) held out 180 synthetic questions across 18 scenarios. A training-selected MMR strategy scored 0.3348 mean utility, the frozen learned strategy 0.3060 and Adaptive 0.2825. Oracle utility reached 0.3864. Learned selection saved 15.45% of MMR evidence bytes but reduced complete coverage from 60/162 to 54/162. Its paired utility difference against MMR was −0.0287 (scenario bootstrap 95% interval −0.0481 to −0.0102). Fallback occurred on 82/180 questions and 108/120 shifted questions.
 
 A separate native replay of 18 questions from this test set scored 6/18 strict total for learned and Adaptive and 5/18 for MMR. Each reached only 1/12 on strict factual answers. Median feature extraction plus decision took 10.8 µs in process. The evidence does not justify enabling learned selection by default. Historical retrieval and answer studies used different fixtures and remain separate.
+
+## Matched experiments
+
+These release measurements use paired questions on the same CPU. The [study tables](ablation-studies.md) give costs and cohort details. Intervals are paired 95% bootstrap intervals for candidate minus baseline. The last column gives the profile and optional `--only` filter for the [PowerShell commands](reproducibility.md). Use the full offline command for retrieval with MiniLM.
+
+| Experiment | Baseline → candidate | Workload and count | Outcome | Uncertainty and limits | Reproduce |
+|---|---|---|---|---|---|
+| Synthetic routing | Held-out labels → router | 77 requests | 77 agreements, 40/40 labelled tool answers | Fixed cases | offline |
+| Synthetic verification | Expected → actual verdict | 60 development and 150 held-out | 210 matches | Includes designed mutations | offline |
+| New retrieval | BM25 → hybrid | Collections, 108 labelled of 120 | MRR@10 .7643 → .8653 | +.0662 to +.1395, 12 scenarios, higher latency | offline |
+| Reproduced policy | MMR → frozen | Original test, 180 | Utility .3348 → .3060 | −.0477 to −.0098, lexical candidates | offline --only test |
+| Reproduced shift | MMR → frozen | Shift, 120 | Utility .2442 → .1876 | −.0892 to −.0235, same generator | offline --only shift |
+| New generalization | MMR → frozen | Collections, 120 | Utility .5732 → .5814 | +.0044 to +.0118, fallback on 106 | offline |
+| New budget test | MMR → 128 more prompt bytes | Original, 162 requiring evidence | 60 → 67 complete | Mean raw evidence +28 B across all 180, no generation | offline --only test |
+| Diagnostic coverage oracle | Frozen → any eligible action | Original, 162 requiring evidence | 54 → 61 complete | Uses labels, upper bound at fixed budget | offline --only test |
+| Live QA | MMR → frozen → gold | 18 held-out triples | Strict 5 → 6 → 3 | First two reproduced, gold vs MMR −38.9 to +16.7 pp | controlled --only qa |
+| Live verification | Unchecked → verified → bounded recovery | Same 54 outputs | End-to-end strict 14 → 0 → 0 | Zero acceptances, conditional risk undefined | controlled --only qa |
+| Live selective | Direct → selective | 19 mixed native prompts | 114.17 → 75.10 s, 5 → 10 of 15 strict | −3.49 to −.80 s per prompt, seven tool requests | controlled --only selective |
+| Live output budget | Direct → 16-token cap | Same 19 prompts | 715 → 237 generated tokens | Truncations rose from 4 to 12 | controlled --only selective |
+| Live prefix | Disabled → enabled | Nine prompts twice | 2412 → 1078 new tokens, 18/18 identical | −2246 to −76 ms per prompt, shared history | controlled --only prefix |
+| Live backend | Native → Ollama | Five prompts | 12.13 → 8.91 s, strict 4 → 1 of 4 | Different templates and fixed order | controlled --only backend --with-ollama |

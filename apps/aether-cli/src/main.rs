@@ -82,6 +82,11 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Plan, execute and audit matched benchmark suites.
+    Suite {
+        #[command(subcommand)]
+        command: Suite,
+    },
     Policy {
         #[command(subcommand)]
         command: Study,
@@ -173,6 +178,38 @@ enum Action {
         runs: Option<u32>,
         #[arg(long)]
         warmups: Option<u32>,
+    },
+}
+#[derive(Subcommand)]
+enum Suite {
+    List,
+    Run {
+        #[arg(long,default_value="smoke",value_parser=["smoke","offline","controlled","full"])]
+        profile: String,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        artifact: Option<PathBuf>,
+        #[arg(long)]
+        dataset: Option<PathBuf>,
+        #[arg(long)]
+        only: Option<String>,
+        #[arg(long)]
+        with_ollama: bool,
+    },
+    Audit {
+        #[arg(long)]
+        run: PathBuf,
+    },
+    Report {
+        #[arg(long)]
+        run: PathBuf,
+    },
+    Compare {
+        #[arg(long)]
+        baseline: PathBuf,
+        #[arg(long)]
+        candidate: PathBuf,
     },
 }
 #[derive(Subcommand)]
@@ -346,7 +383,8 @@ fn execute(mut cli: Cli) -> Result<()> {
     let cancel = Cancellation::default();
     if matches!(
         cli.command,
-        Action::Policy { .. }
+        Action::Suite { .. }
+            | Action::Policy { .. }
             | Action::Infer { .. }
             | Action::Bench { .. }
             | Action::Replay { .. }
@@ -365,6 +403,44 @@ fn execute(mut cli: Cli) -> Result<()> {
         weights: cli.model_dir,
     };
     match &cli.command {
+        Action::Suite { command } => {
+            use bench::policy::suite as s;
+            let value = match command {
+                Suite::List => s::list(),
+                Suite::Run {
+                    profile,
+                    dry_run,
+                    artifact,
+                    dataset,
+                    only,
+                    with_ollama,
+                } => s::run(
+                    &c,
+                    s::Spec {
+                        profile,
+                        only: only.as_deref(),
+                        artifact: artifact.as_deref(),
+                        dataset: dataset.as_deref(),
+                        weights: local.weights.as_deref(),
+                        embedding: &local.model,
+                        ollama: *with_ollama,
+                    },
+                    *dry_run,
+                    &cancel,
+                )?,
+                Suite::Report { run } => {
+                    println!("{}", s::report(run)?);
+                    return Ok(());
+                }
+                Suite::Compare {
+                    baseline,
+                    candidate,
+                } => s::compare(baseline, candidate)?,
+                Suite::Audit { run } => s::audit(run)?,
+            };
+            println!("{value}");
+            return Ok(());
+        }
         Action::Policy { command } => {
             let value = match command {
                 Study::List => bench::policy::plan("list"),
@@ -565,7 +641,7 @@ fn execute(mut cli: Cli) -> Result<()> {
         | Action::Config { .. } => {
             unreachable!()
         }
-        Action::Policy { .. } | Action::Backends { .. } => unreachable!(),
+        Action::Suite { .. } | Action::Policy { .. } | Action::Backends { .. } => unreachable!(),
         Action::Model { .. } => println!("{}", backend.inspect()?),
         Action::Doctor => {
             println!(

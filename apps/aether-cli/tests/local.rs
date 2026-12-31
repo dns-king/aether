@@ -1717,3 +1717,43 @@ fn policy_rejects_incompatible_commands_before_index_or_embedding_load() {
         assert!(!out.status.success() && error.contains(reason), "{error}");
     }
 }
+
+#[test]
+fn suite_plans_do_not_require_weights_or_create_runs() {
+    let root = tempfile::tempdir().unwrap();
+    let output = root.path().join("never-created");
+    for profile in ["smoke", "offline", "controlled", "full"] {
+        let run = isolated_cli()
+            .args([
+                "suite",
+                "run",
+                "--profile",
+                profile,
+                "--dry-run",
+                "--output",
+            ])
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let plan: Value = serde_json::from_slice(&run.stdout).unwrap();
+        assert_eq!(plan["profile"], profile);
+        assert!(!output.exists());
+        if matches!(profile, "offline" | "smoke") {
+            assert_eq!(plan["max_calls"], 0)
+        } else {
+            assert!(
+                plan["jobs"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|j| j["max_calls"] != 0)
+                    .all(|j| j["skip"].is_string())
+            );
+        }
+    }
+}

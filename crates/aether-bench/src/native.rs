@@ -12,8 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-type Case = (&'static str, String, u32, Option<&'static str>);
-fn cases(name: &str) -> Vec<Case> {
+pub(crate) type Case = (&'static str, String, u32, Option<&'static str>);
+pub(crate) fn cases(name: &str) -> Vec<Case> {
     let fact = (
         "short",
         "What is the capital of France? Return only its name.".into(),

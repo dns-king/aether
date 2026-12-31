@@ -10,6 +10,10 @@ The optional [frozen policy](docs/policy-learning.md) recommends an evidence sel
 
 The initial target is Windows 11 x64, an Intel Core i5-12450H (4P + 4E, 12 logical processors) and 16 GB RAM. One request runs at a time. The 8192 MiB working-set target is experimental and advisory by default. Leave room for Windows and other applications.
 
+## Matched experiments
+
+The [benchmark suite](docs/reproducibility.md) pairs results by question and audits saved runs without loading a model. On the original 162 evidence-required questions, the frozen policy covered 54 complete sets and fixed MMR covered 60. [Tracing the losses](docs/evidence-failure-analysis.md) showed that 52 feasible sets eluded every eligible selector. See the [comparison table](docs/results.md#matched-experiments) for retrieval, cost and live generation results.
+
 ## Direct vs. selective inference
 
 On 29 December 2026, AETHER ran the same 19 prompts three times with each execution mode using `llama3.2:3b` (Q4_K_M). Direct inference sent every prompt to the model. Selective execution answered 21 requests locally without generation, cutting total wall time by **46.93%** across the 57 pairs.

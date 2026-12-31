@@ -21,6 +21,7 @@ mod data;
 mod downstream;
 mod evaluate;
 mod simulate;
+pub mod suite;
 const DEFAULT: Reward = Reward([0.55, 0.25, 0.10, 0.10]);
 pub fn plan(stage: &str) -> Value {
     json!({"stage":stage,"seed":42,"features":SCHEMA,"actions":ACTIONS,"splits":{"train":480,"validation":120,"test":180,"shift":120,"manual":7},"rankings":907,"max_selections":7256,"regularization":[0.01,0.1,1.,10.],"margin":[0.,0.01,0.03],"reward":DEFAULT,"development_alpha":[0.,0.1,0.5,1.],"final_seeds":"101..110","overhead_iterations":1000,"retrieval":"lexical, no embeddings","qa":{"questions":18,"conditions":3,"warmups":1,"max_calls":55,"max_samples":2640,"backend":"native","context":2048,"required":"explicit local historical GGUF"},"generation_calls_outside_qa":0})

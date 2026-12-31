@@ -78,7 +78,7 @@ pub fn name(i: usize) -> String {
         format!("{:?}", ACTIONS[i])
     }
 }
-fn pick(r: &Row, policy: &str, fixed: usize, seed: &mut u64) -> usize {
+pub(super) fn pick(r: &Row, policy: &str, fixed: usize, seed: &mut u64) -> usize {
     let i = match policy {
         "BestFixed" => fixed,
         "Oracle" => r.oracle(),

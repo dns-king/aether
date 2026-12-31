@@ -74,10 +74,10 @@ pub fn budget(s: &Sample) -> Budget {
 pub fn db(dir: &Path, set: &str) -> PathBuf {
     dir.join(format!("{set}.sqlite"))
 }
-fn source(n: usize) -> String {
+pub(super) fn source(n: usize) -> String {
     format!("{}.txt", &ir::hash(n.to_le_bytes())[..16])
 }
-fn generate(split: usize, count: usize) -> Result<(Vec<String>, Vec<Sample>)> {
+pub(super) fn generate(split: usize, count: usize) -> Result<(Vec<String>, Vec<Sample>)> {
     let mut docs = vec![];
     let mut tasks = vec![];
     if count == 0 {
